@@ -12,6 +12,9 @@ Starting a new sensor over NFC (Activate, sub-command `0x1B`, in `Libre2.activat
 `tools/libre2_reference.py` is an independent Python transliteration of the same GlucoseDirect
 code, used only to generate test vectors.
 
+`ios-lab/Core` (the iPhone test app) is a Swift version of the same Libre 2 code and tables, under the
+same notices.
+
 ---
 
 ## GlucoseDirect — https://github.com/creepymonster/GlucoseDirectApp

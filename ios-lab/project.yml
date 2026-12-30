@@ -1,0 +1,31 @@
+# XcodeGen makes the Xcode project from this. No entitlements on purpose: a free Apple ID can sign it.
+name: SukoonLab
+options:
+  bundleIdPrefix: com.sukoon
+  deploymentTarget: { iOS: "26.1" }
+packages:
+  SukoonCore: { path: . }
+targets:
+  SukoonLab:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies: [{ package: SukoonCore }]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.sukoon.lab
+      SWIFT_VERSION: "5.0"
+      MARKETING_VERSION: "0.1"
+      CURRENT_PROJECT_VERSION: "1"
+      TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: Sukoon lab
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIBackgroundModes: [bluetooth-central, audio]
+        NSBluetoothAlwaysUsageDescription: Connects to the fake sensor on your laptop.
+        NSAlarmKitUsageDescription: Tests whether alarms ring with the phone locked.
