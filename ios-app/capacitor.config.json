@@ -1,0 +1,6 @@
+{
+  "appId": "com.sukoon.app",
+  "appName": "Sukoon",
+  "webDir": "../web",
+  "ios": { "backgroundColor": "#F4F1EAFF" }
+}
