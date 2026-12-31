@@ -132,7 +132,7 @@ public struct CheckSettings: Codable, Equatable, Sendable {
 /// The three meals with scheduled checks.
 public let reminderSlots: [MealSlot] = [.breakfast, .lunch, .dinner]
 
-public struct UsualMeal: Equatable, Sendable {
+public struct SlotMeal: Equatable, Sendable {
     public let note: String
     public let carbs: Double
 
@@ -177,7 +177,7 @@ public enum MealTimes {
 
     /// The most frequent named meal in the last 60 days, with its upper median carbs.
     public static func usual(_ events: [LogEntry], slot: MealSlot, now: Date,
-                             timeZone: TimeZone = .current) -> UsualMeal? {
+                             timeZone: TimeZone = .current) -> SlotMeal? {
         let since = now.addingTimeInterval(-60 * 86_400)
         let calendar = localCalendar(timeZone)
         typealias Meal = (at: Date, note: String, carbs: Double)
@@ -192,7 +192,7 @@ public enum MealTimes {
             groups[key, default: []].append((entry.at, note, carbs))
         }
 
-        var best: UsualMeal?
+        var best: SlotMeal?
         var bestScore = Int64.min
         for key in order {
             guard let meals = groups[key], meals.count >= 2,
@@ -200,7 +200,7 @@ public enum MealTimes {
             let score = Int64(meals.count) * 1_000_000_000_000 + epochMillis(latest.at) / 1000
             if score > bestScore {
                 bestScore = score
-                best = UsualMeal(note: latest.note, carbs: meals.map(\.carbs).sorted()[meals.count / 2])
+                best = SlotMeal(note: latest.note, carbs: meals.map(\.carbs).sorted()[meals.count / 2])
             }
         }
         return best

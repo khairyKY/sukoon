@@ -34,12 +34,12 @@ enum TrendsPart: String, CaseIterable { case graph, logbook, insights, report, a
 
 /// Every page under You.
 enum Place: Hashable {
-    case sensor, alarms, people, insulin, reminders, meter, supplies, clinic, goals, apps, backup, appearance, widgets, help, profile, lock, sensorTest, log
+    case sensor, alarms, people, insulin, reminders, meter, supplies, clinic, goals, apps, backup, appearance, widgets, help, profile, lock, health, sensorTest, log
     case guide(String)
 
     static func named(_ name: String) -> Place? {
         if name.hasPrefix("guide") { return .guide(String(name.dropFirst(6))) }
-        let all: [Place] = [.sensor, .alarms, .people, .insulin, .reminders, .meter, .supplies, .clinic, .goals, .apps, .backup, .appearance, .widgets, .help, .profile, .lock, .log]
+        let all: [Place] = [.sensor, .alarms, .people, .insulin, .reminders, .meter, .supplies, .clinic, .goals, .apps, .backup, .appearance, .widgets, .help, .profile, .lock, .health, .log]
         return all.first { "\($0)" == name }
     }
 }

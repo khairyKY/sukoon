@@ -64,7 +64,7 @@ struct AddSheet: View {
             if !usual.isEmpty {
                 Eyebrow(S("entry_usual"))
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack { ForEach(usual) { meal in again(meal, "\(meal.note ?? "") · \(meal.valueText)") } }
+                    HStack { ForEach(usual, id: \.name) { meal in usualChip(meal) } }
                 }
             }
             if !repeats.isEmpty {
@@ -81,21 +81,30 @@ struct AddSheet: View {
         .presentationDetents([.large])
     }
 
-    /// Meals you named more than once, the newest of each.
-    private var usual: [LogEntry] {
-        let named = app.mine.filter { $0.kind == .carb && !$0.treatment && !$0.summary && !($0.note ?? "").isEmpty }
-        return Dictionary(grouping: named) { $0.note! }.values.filter { $0.count > 1 }.sorted { $0.count > $1.count }.prefix(6).compactMap(\.last)
-    }
-    private var repeats: [LogEntry] {
-        var seen = Set<LogEntry.Kind>()
-        return app.mine.reversed().filter { [.carb, .insulin, .basal, .activity].contains($0.kind) && !$0.treatment && seen.insert($0.kind).inserted }.prefix(3).map { $0 }
-    }
+    private var usual: [UsualMeal] { usualMeals(app.mine.reversed(), now: app.now) }
+    private var repeats: [LogEntry] { quickRepeats(app.mine.reversed()) }
 
     /// Opens filled in; one more tap saves it.
     private func again(_ entry: LogEntry, _ label: String) -> some View {
         Button { app.sheet = .again(entry) } label: {
             HStack(spacing: 7) { Icon(entry.kind.icon, 16).foregroundStyle(entry.kind.tint); Text(label).font(.subheadline.weight(.semibold)).lineLimit(1) }
                 .padding(.horizontal, 14).frame(minHeight: 44).background(Look.card, in: .capsule).contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// "Koshari · 85 g" and, under it, what happened last time.
+    private func usualChip(_ meal: UsualMeal) -> some View {
+        var entry = meal.last
+        entry.value = meal.carbs
+        let after = History.nearest(app.feed.readings, to: meal.last.at.addingTimeInterval(2 * 3600), within: 15 * 60)
+        let last = [meal.lastDose.map { "\(amount($0)) \(LogEntry.Kind.insulin.unit)" }, after.map { S("entry_usual_after", "\($0.mgDl)") }].compactMap { $0 }
+        return Button { app.sheet = .again(entry) } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(meal.name) · \(entry.valueText)").font(.subheadline.weight(.semibold))
+                if !last.isEmpty { Text(S("entry_usual_last", last.joined(separator: ", "))).font(.caption).foregroundStyle(Look.sub) }
+            }
+            .lineLimit(1).padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 48).background(Look.card, in: .rect(cornerRadius: 18)).contentShape(.rect)
         }
         .buttonStyle(.plain)
     }
@@ -177,12 +186,17 @@ struct EntryView: View {
     @State private var failed = false
     @State private var lowPrick = false
     @State private var askDelete = false
+    @State private var plate: [PlateItem] = []
+    /// The food picker: false opens on search, true on the barcode.
+    @State private var picking: Bool?
+    @State private var plateNote = ""
     @FocusState private var typing: Bool
 
     /// A new entry of one kind.
     init(_ kind: LogEntry.Kind) {
         self.kind = kind; old = nil; meal = nil
-        _active = State(initialValue: kind == .note ? nil : .main(kind))
+        // A meal starts from its foods: no pad until you want one.
+        _active = State(initialValue: kind == .note || kind == .carb ? nil : .main(kind))
     }
 
     /// The same again, filled in, at the time now.
@@ -233,7 +247,11 @@ struct EntryView: View {
                     }
                     if kind == .basal, old == nil { alreadyTaken }
                     if let meal { mealCard(meal) }
-                    boxes
+                    if starting {
+                        MealStart(onSearch: { picking = false }, onScan: { picking = true }, onUsual: add)
+                        Button(S("food_just_carbs")) { active = .main(.carb) }.buttonStyle(BigButton(fill: Look.card, ink: Look.ink))
+                    } else { boxes }
+                    if !plate.isEmpty { PlateCard(plate: plate, onRemove: { item in plate.removeAll { $0 == item }; count() }, onAdd: { picking = false }) }
                     if kind == .activity { ActivityPanel(note: $note) }
                     if kind == .carb, old == nil, value(.rapid) != nil || active == .rapid { whenTaken }
                     if let active, !active.quick.isEmpty { quick(active) }
@@ -254,6 +272,9 @@ struct EntryView: View {
             .padding(.horizontal, 16).padding(.vertical, 10)
         }
         .foregroundStyle(Look.ink).background(Look.paper).tint(Look.green).presentationDetents([.large])
+        .sheet(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } })) {
+            FoodPicker(scanFirst: picking == true, onAdd: { add($0); picking = nil }, onDismiss: { picking = nil }).environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
+        }
         .onAppear { if old == nil, kind == .carb, app.own, !app.source.isMadeUp, app.feed.isFresh(now: app.now), let now = app.feed.readings.last?.mgDl, now < 70 { treatment = true } }
         .onChange(of: siteOpen) { if siteOpen, mainDose != nil || kind == .fingerstick && valid { active = nil } }
         .alert(t("Is \(amount(biggest)) u right?", "\(amount(biggest)) وحدة صح؟", "هل \(amount(biggest)) وحدة صحيحة؟"), isPresented: $sure) {
@@ -267,6 +288,26 @@ struct EntryView: View {
         .confirmationDialog(t("Delete this from the logbook?", "تمسح ده من السجل؟", "حذف هذا من السجل؟"), isPresented: $askDelete, titleVisibility: .visible) {
             Button(S("logbook_delete"), role: .destructive) { if let old { if app.delete(old) { dismiss() } else { failed = true } } }
         }
+    }
+
+    // MARK: the plate
+
+    private var starting: Bool { kind == .carb && old == nil && plate.isEmpty && active == nil && (values[.main(.carb)] ?? "").isEmpty }
+
+    private func add(_ item: PlateItem) {
+        plate.append(item)
+        count()
+    }
+
+    /// The plate's sums into the boxes, and its foods as the meal's name unless you named it. Carbs only: insulin is always typed.
+    private func count() {
+        let sums = plateSums(plate)
+        func put(_ field: AmountField, _ x: Double) { values[field] = x > 0 ? "\(Int(x.rounded()))" : "" }
+        put(.main(.carb), sums[Food.CARBS])
+        put(.fiber, sums[1]); put(.protein, sums[3]); put(.fat, sums[4]); put(.kcal, sums[Food.KCAL])
+        let names = plate.map(\.food.name).joined(separator: arabic ? "، " : ", ")
+        if note.isEmpty || note == plateNote { note = names }
+        plateNote = names
     }
 
     // MARK: parts
@@ -490,7 +531,7 @@ struct ActivityPanel: View {
 
     private var advice: String? {
         guard app.own, !app.source.isMadeUp, app.feed.isFresh(now: app.now), let now = app.feed.readings.last?.mgDl else { return nil }
-        switch Modes.beforeWorkout(now, trend: app.feed.trend(now: app.now)) {
+        switch Modes.beforeWorkout(now, trend: app.feed.trend(now: app.now).flatMap(TrendDirection.init(code:))) {
         case .carbsAndWait?: return S("before_carbs_wait", now)
         case .smallCarbs?: return S("before_small_carbs", now)
         case .ketonesFirst?: return S("before_ketones", now)

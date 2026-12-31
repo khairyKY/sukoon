@@ -121,7 +121,7 @@ struct NowView: View {
 
     private var stats: some View {
         let chosen = app.prefs.homeStats.compactMap(HomeStat.init(rawValue:))
-        let values = todayStats(app.mine, app.feed.readings, now: app.now)
+        let values = todayStats(app.mine, readings: app.feed.readings, now: app.now)
         return VStack(alignment: .leading, spacing: 7) {
             Eyebrow(text: S("home_today")) { Button(S("home_choose_stats")) { app.sheet = .stats } }
             LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: chosen.count > 2 ? min(chosen.count, 4) : 2), spacing: 8) {

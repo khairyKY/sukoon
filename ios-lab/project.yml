@@ -52,6 +52,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSBluetoothAlwaysUsageDescription: Connects to your glucose meter, and to your own sensor in a supervised test.
         NSCameraUsageDescription: Photographs your meal, reads barcodes and nutrition labels, and scans a code from your other phone.
+        NSLocationWhenInUseUsageDescription: Works out Ramadan's Fajr and Maghrib times for where you are. Used once, when you ask.
         NSMicrophoneUsageDescription: Hears what you ate, took or did, so you can say it instead of typing.
         NSSpeechRecognitionUsageDescription: Turns what you say into words for your logbook.
         NSPhotoLibraryAddUsageDescription: Saves a report or a picture you asked for.

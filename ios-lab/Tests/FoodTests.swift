@@ -189,13 +189,13 @@ final class FoodTests: XCTestCase {
 
     func testPhotoFoodsShareNutrientsByCarbsOrBecomeOneFood() throws {
         let two = photoPlate(.init(
-            title: "Breakfast", carbsGrams: 60, items: [("bread", 45), ("beans", 15)], proteinGrams: 20, kcal: 400
+            title: "Breakfast", carbsGrams: 60, items: [.init(name: "bread", carbsGrams: 45), .init(name: "beans", carbsGrams: 15)], confidence: "high", note: "", proteinGrams: 20, kcal: 400
         ))
         XCTAssertEqual(two.map { $0.sums[Food.CARBS] }, [45, 15])
         XCTAssertEqual(plateSums(two)[3], 20, accuracy: 1e-9)
         XCTAssertEqual(plateSums(two)[Food.KCAL], 400, accuracy: 1e-9)
 
-        let one = photoPlate(.init(title: "Koshari", carbsGrams: 90))
+        let one = photoPlate(.init(title: "Koshari", carbsGrams: 90, items: [], confidence: "high", note: ""))
         XCTAssertEqual(one.count, 1)
         let item = try XCTUnwrap(one.first)
         XCTAssertEqual(item.food.name, "Koshari")
@@ -219,54 +219,3 @@ final class FoodTests: XCTestCase {
 //
 // Public API
 // Food stores a food's nutrients, portion information, and lookup key.
-// Food.of scales the nutrients to an amount.
-// PlateItem stores one food and amount, with computed nutrient totals.
-// PlateItem.CarbEstimate carries the photo estimate fields used by photoPlate.
-// UsdaFoods builds requests and parses USDA foods.
-// UsdaFoods.search builds a USDA search request.
-// UsdaFoods.parseSearch parses a USDA search response.
-// UsdaFoods.parse parses a USDA search hit.
-// OpenFoodFacts builds requests and parses Open Food Facts products.
-// OpenFoodFacts.Lookup carries a barcode result and its available metadata.
-// OpenFoodFacts.search builds a product search request.
-// OpenFoodFacts.lookup builds a barcode request.
-// OpenFoodFacts.parseSearch parses product search hits.
-// OpenFoodFacts.parseLookup parses a barcode response.
-// OpenFoodFacts.parse parses one product.
-// MyFoods stores remembered foods and reads the supplied Android foods array.
-// MyFoods.all lists remembered foods in recency order.
-// MyFoods.search matches remembered food names and brands.
-// MyFoods.byCode finds a remembered food by barcode.
-// MyFoods.remember stores the latest amount and moves the food to the front.
-// MyFoods.encoded produces the remembered-food JSON array.
-// portions returns the quick amounts and their label keys.
-// Dishes searches a supplied catalog in Arabic and English.
-// Dishes.search matches both languages and aliases and returns the requested display language.
-// Dishes.normalize folds Arabic spelling variants.
-// Nutrients holds a meal's optional nutrients beyond carbs.
-// EntryDraft holds the editor's inputs using raw site values and UUID meal IDs.
-// Keypad applies the amount pad rules.
-// Keypad.press returns the edited amount.
-// EntryGroup holds a logbook row and its grouped rapid doses.
-// groupEntries groups rapid doses under meals.
-// MealResponse holds a meal's glucose response.
-// mealResponse finds the start, peak and return to range.
-// recentRepeats picks up to three recent distinct local entries.
-// UsualMeal holds a recurring meal, its usual carbs and the most recent nearby dose.
-// usualMeals finds recurring named meals.
-// todayTotals sums carbs and insulin for a local date.
-// slowMeal calls the supplied rich-meal rule.
-// plateSums totals the plate's nutrients.
-// portion makes one portion from a food's nutrient amounts.
-// EatPlan holds a plate, an accompanying dose and the remaining entries.
-// EatPlan.VoiceEntry carries the spoken entry fields used by eatPlan.
-// eatPlan groups spoken foods and one accompanying rapid dose.
-// photoPlate turns a photo estimate into one or more foods.
-// withCarbs adjusts a plate item to the given carbs.
-//
-// The source omitted dishes.json and a plate text formatter. The app supplies
-// the catalog bytes and formats the food names, amounts and portion keys.
-// The source omitted the rich-meal rule and full voice and photo models. The
-// app supplies the rule and maps its models to the scoped input types.
-// Request execution, retry timing, remote caches, Android preferences, and
-// dose suggestions are outside this port. XCTest was not run.

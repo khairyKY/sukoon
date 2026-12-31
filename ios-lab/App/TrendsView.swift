@@ -5,7 +5,7 @@ import SwiftUI
 struct TrendsView: View {
     @EnvironmentObject private var app: AppModel
     @Environment(\.layoutDirection) private var direction
-    @Environment(\.locale) private var locale
+    private var locale: Locale { wordsLocale }
     @State private var hours = 3
     @State private var selectedDay: Date?
     @State private var loaded: Load?
@@ -231,7 +231,7 @@ private struct GraphLogStrip: View {
 
 /// Shows the five standard glucose bands and the selected window's metrics.
 private struct GraphRangeStats: View {
-    @Environment(\.locale) private var locale
+    private var locale: Locale { wordsLocale }
     let readings: [Reading]
     let hours: Int
     let range: String
@@ -407,7 +407,7 @@ private struct GraphReadings: View {
 
 /// Keeps the glucose figure and its directional arrow together in either language.
 private struct GraphValue: View {
-    @Environment(\.locale) private var locale
+    private var locale: Locale { wordsLocale }
     let mgDl: Int
     let trend: Int?
     var large = false

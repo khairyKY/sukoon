@@ -684,7 +684,7 @@ public func eatPlan(_ entries: [EatPlan.VoiceEntry], unnamed: String) -> EatPlan
 /// Splits a photo estimate into named foods and shares the other nutrients by carbs.
 public func photoPlate(_ estimate: CarbEstimate) -> [PlateItem] {
     let items = estimate.items.filter { !trimmedFoodText($0.name).isEmpty }
-    let total = items.reduce(0.0) { $0 + Double($1.carbs) }
+    let total = items.reduce(0.0) { $0 + Double($1.carbsGrams) }
     let protein = estimate.proteinGrams.map { Double($0) }
     let fat = estimate.fatGrams.map { Double($0) }
     let kcal = estimate.kcal.map { Double($0) }
@@ -692,7 +692,7 @@ public func photoPlate(_ estimate: CarbEstimate) -> [PlateItem] {
         return [portion(estimate.title, carbs: Double(estimate.carbsGrams), protein: protein, fat: fat, kcal: kcal)]
     }
     return items.map { item in
-        let carbs = Double(item.carbs)
+        let carbs = Double(item.carbsGrams)
         let share = carbs / total
         return portion(
             item.name, carbs: carbs, protein: protein.map { $0 * share },

@@ -25,7 +25,7 @@ struct StatusChip: Identifiable {
             list.append(StatusChip(text: due ? S("chip_ketones_due") : S("chip_sick"), attention: due, action: today))
         }
         if let targets = Goals.targets(p.profile, p.goal) {
-            let stats = todayStats(app.mine, app.feed.readings, now: now)
+            let stats = todayStats(app.mine, readings: app.feed.readings, now: now)
             let goal: @MainActor () -> Void = { app.open(.goals) }
             if let kcal = targets.kcal {
                 let gym = app.gymToday
@@ -75,7 +75,7 @@ struct TodaySheet: View {
 
     private var mgDl: Int? { app.feed.isFresh(now: app.now) && !app.source.isMadeUp ? app.feed.readings.last?.mgDl : nil }
     private var advice: ((Int) -> String)? {
-        switch Modes.beforeWorkout(mgDl, trend: app.feed.trend(now: app.now)) {
+        switch Modes.beforeWorkout(mgDl, trend: app.feed.trend(now: app.now).flatMap(TrendDirection.init(code:))) {
         case .carbsAndWait?: { S("before_carbs_wait", $0) }
         case .smallCarbs?: { S("before_small_carbs", $0) }
         case .ketonesFirst?: { S("before_ketones", $0) }

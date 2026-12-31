@@ -157,7 +157,7 @@ final class CheckPlanTests: XCTestCase {
             meal(t("08:00", "2026-10-26"), 30, "Eggs"),
         ]
         XCTAssertEqual(MealTimes.usual(events, slot: .lunch, now: t("17:00"), timeZone: plansUTC),
-                       UsualMeal(note: "Ful + bread", carbs: 60))
+                       SlotMeal(note: "Ful + bread", carbs: 60))
         XCTAssertNil(MealTimes.usual(events, slot: .dinner, now: t("17:00"), timeZone: plansUTC))
     }
 }
