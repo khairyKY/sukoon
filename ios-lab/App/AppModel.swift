@@ -448,7 +448,7 @@ enum Demo {
         if let place = Place.named(screen) { app.tab = .you; app.path = [place] }
         app.sheet = switch screen {
         case "add": .choose
-        case "say", "estimate": .say
+        case "say", "estimate", "photo": .say
         case "meal": .add(.carb)
         case "insulindose": .add(.insulin)
         case "prick": .add(.fingerstick)

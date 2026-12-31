@@ -281,6 +281,19 @@ struct Stepped: View {
     }
 }
 
+/// One of Sukoon's own drawings, on its own cream paper by day and by night.
+struct Drawing: View {
+    let name: String
+    var height: CGFloat = 210
+    init(_ name: String, height: CGFloat = 210) { self.name = name; self.height = height }
+    var body: some View {
+        if let picture = UIImage(named: name + ".jpg") {
+            Image(uiImage: picture).resizable().scaledToFit().frame(height: height).frame(maxWidth: .infinity)
+                .background(Color(red: 0.965, green: 0.941, blue: 0.91), in: .rect(cornerRadius: 26)).clipShape(.rect(cornerRadius: 26)).accessibilityHidden(true)
+        }
+    }
+}
+
 struct SmallNote: View {
     @Environment(\.inCard) private var inCard
     let text: String

@@ -134,6 +134,7 @@ struct Onboarding: View {
             }
         case .code:
             stepPage(step, S("ob_code_title"), S("ob_code_body"), button: S("sharing_enter_code"), action: { entering = true }) {
+                Drawing("people")
                 SmallNote(onlyOpen)
                 Card(title: S("ob_code_no_app")) {
                     Text(S("ob_code_no_app_body")).font(.subheadline).foregroundStyle(Look.sub)

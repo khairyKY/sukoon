@@ -63,7 +63,7 @@ struct EstimateInput: View {
     @ViewBuilder private var pictures: some View {
         if let photo {
             Image(uiImage: photo).resizable().scaledToFill().frame(height: 220).frame(maxWidth: .infinity).clipShape(.rect(cornerRadius: 22)).accessibilityHidden(true)
-        }
+        } else { Drawing("meal") }
         SmallNote(t("One plate per photo, from above, with a fork or your hand beside it for size.", "طبق واحد في الصورة، من فوق، وجنبه شوكة أو إيدك عشان الحجم يبان.", "طبق واحد في كل صورة، من الأعلى، وبجانبه شوكة أو يدك ليتضح الحجم."))
         Button(photo == nil ? t("Take a photo", "صوّر", "التقط صورة") : t("Retake", "صوّر تاني", "إعادة التصوير")) { openCamera() }.buttonStyle(BigButton()).disabled(work != nil)
         PhotosPicker(selection: $picked, matching: .images) { Text(t("Choose from your photos", "اختار من صورك", "اختر من صورك")).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48) }.disabled(work != nil)
@@ -173,7 +173,7 @@ final class Listener: ObservableObject {
         problem = nil
         Task {
             defer { starting = false }
-            let speech = await withCheckedContinuation { go in SFSpeechRecognizer.requestAuthorization { go.resume(returning: $0 == .authorized) } }
+            let speech = await Self.mayHearSpeech()
             guard speech, await AVAudioApplication.requestRecordPermission() else {
                 problem = t("Allow the microphone and speech in iPhone Settings, or type it.", "اسمح بالمايك والكلام من إعدادات الأيفون، أو اكتب.", "اسمح بالميكروفون والتعرف على الكلام من إعدادات الآيفون، أو اكتب.")
                 return
@@ -217,6 +217,11 @@ final class Listener: ObservableObject {
             stop()
             problem = t("Couldn't use the microphone. Type it instead.", "معرفناش نشغّل المايك. اكتبه.", "تعذّر استخدام الميكروفون. اكتبه.")
         }
+    }
+
+    /// iOS answers off the main thread.
+    nonisolated private static func mayHearSpeech() async -> Bool {
+        await withCheckedContinuation { go in SFSpeechRecognizer.requestAuthorization { go.resume(returning: $0 == .authorized) } }
     }
 
     /// The microphone hands its sound over off the main thread.
@@ -334,6 +339,8 @@ private struct FixFood: View {
 struct SaidRows: View {
     @EnvironmentObject private var app: AppModel
     let said: [VoiceEntry]
+    /// Next to a meal, its rapid insulin belongs in the meal's own box: a second way in could log it twice.
+    var inMeal = false
     @State private var open: Int?
     @State private var saved: Set<Int> = []
     @State private var before = 0
@@ -342,12 +349,16 @@ struct SaidRows: View {
         if !said.isEmpty {
             Rows(title: t("You also said", "وقلت كمان", "وقلت أيضًا"), note: said.contains { $0.type == .insulin || $0.type == .basal } ? t("Type the units yourself: hearing can go wrong.", "اكتب الوحدات بنفسك: السمع ممكن يغلط.", "اكتب الوحدات بنفسك: قد يخطئ السمع.") : nil) {
                 ForEach(Array(said.enumerated()), id: \.offset) { i, entry in
+                    if inMeal, entry.type == .insulin {
+                        IconRow(icon: entry.type.icon, title: entry.type.label, sub: t("Type it in this meal's insulin box", "اكتبها في خانة الأنسولين بتاعة الأكلة دي", "اكتبها في خانة أنسولين هذه الوجبة")) { Text("\(entry.amount.map(amount) ?? "") \(entry.type.unit)") }
+                    } else {
                     Button { before = app.entries.count; open = i } label: {
                         IconRow(icon: entry.type.icon, title: entry.type.label, sub: [entry.amount.map { "\(amount($0)) \(entry.type.unit)" }, name(entry)].compactMap { $0 }.joined(separator: " · ")) {
                             if saved.contains(i) { Icon("ic_check", 20).foregroundStyle(Look.green) } else { Text(S("entry_add")).font(.subheadline.weight(.semibold)).foregroundStyle(Look.green) }
                         }
                     }
                     .buttonStyle(.plain).disabled(saved.contains(i))
+                    }
                 }
             }
             .sheet(isPresented: Binding(get: { open != nil }, set: { if !$0 { close() } })) {
@@ -378,12 +389,14 @@ struct SaidRows: View {
 struct SayView: View {
     #if DEBUG
     @State private var found: Estimate? = Demo.screen == "estimate" ? Demo.estimate : nil
+    private let way: EstimateWay = Demo.screen == "photo" ? .camera : .words
     #else
     @State private var found: Estimate?
+    private let way = EstimateWay.words
     #endif
     var body: some View {
         if let found {
             if found.foods.isEmpty { Sheet(title: S("voice_title")) { SaidRows(said: found.said) } } else { EntryView(estimate: found) }
-        } else { EstimateInput(way: .words) { found = $0 } }
+        } else { EstimateInput(way: way) { found = $0 } }
     }
 }

@@ -254,6 +254,7 @@ struct PeopleView: View {
         Titled(title: S("sharing_following")) {
             if let following {
                 if following.isEmpty {
+                    Drawing("people")
                     SmallNote(S("sharing_not_following"))
                 } else {
                     Rows {

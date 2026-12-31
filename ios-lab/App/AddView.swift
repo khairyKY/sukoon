@@ -275,7 +275,7 @@ struct EntryView: View {
                         Button(S("food_just_carbs")) { active = .main(.carb) }.buttonStyle(BigButton(fill: Look.card, ink: Look.ink))
                     } else { boxes }
                     if !plate.isEmpty, guess.isEmpty { PlateCard(plate: plate, onRemove: { item in plate.removeAll { $0 == item }; count() }, onAdd: { picking = false }) }
-                    SaidRows(said: said)
+                    SaidRows(said: said, inMeal: kind == .carb)
                     if kind == .activity { ActivityPanel(note: $note) }
                     if kind == .carb, old == nil, value(.rapid) != nil || active == .rapid { whenTaken }
                     if let active, !active.quick.isEmpty { quick(active) }

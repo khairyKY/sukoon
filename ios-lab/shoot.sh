@@ -16,7 +16,7 @@ shot() { # look lang demo screen
   running || { echo "FAIL: $* stopped the app"; exit 1; }
 }
 pages="sensor alarms people insulin reminders meter supplies clinic goals apps health backup appearance widgets help guide guidealarms profile lock"
-sheets="add meal insulindose prick ketone today arrange stats change detail say estimate"
+sheets="add meal insulindose prick ketone today arrange stats change detail say photo estimate"
 first="first first-role first-sensor first-alarms first-code first-ready signin"
 xcrun simctl ui "$udid" appearance light
 for lang in en ar; do

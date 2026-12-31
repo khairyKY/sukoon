@@ -186,6 +186,7 @@ struct LogbookView: View {
     private var emptyToday: some View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
+                Drawing("meal")
                 Text(S("logbook_empty_title")).font(Look.serif(23))
                 Text(S("logbook_empty_body")).font(.subheadline).foregroundStyle(Look.sub)
                 Button(S("logbook_empty_cta")) { app.sheet = .choose }.buttonStyle(BigButton())
