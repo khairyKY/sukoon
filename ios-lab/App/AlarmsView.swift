@@ -593,7 +593,7 @@ private enum AlarmPanel: Hashable, Identifiable {
     var id: Self { self }
 }
 
-private extension AlarmType {
+extension AlarmType {
     var alarmTitle: String {
         switch self {
         case .urgentLow: S("alarms_urgent")
