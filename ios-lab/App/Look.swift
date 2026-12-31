@@ -262,7 +262,7 @@ struct GlucoseChart: View {
                 }
             }
         }
-        .chartYAxis { if axes { AxisMarks(values: [70, 180]) { AxisValueLabel() } } }
+        .chartYAxis { if axes { AxisMarks(values: [70, 180]) { mark in AxisValueLabel { Text(verbatim: "\(mark.as(Int.self) ?? 0)") } } } }
         .chartXSelection(value: axes ? $touched : .constant(nil))
         .environment(\.layoutDirection, .leftToRight)
         .overlay { if points.isEmpty { Text(t("No readings here", "مفيش قرايات هنا")).font(.subheadline).foregroundStyle(Look.sub) } }
