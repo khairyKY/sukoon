@@ -20,7 +20,25 @@ final class AppModel: ObservableObject {
     @Published var urgentOnScreen = false
     @Published private(set) var entries: [LogEntry] = []
     @Published private(set) var logbookBroken = false
-    @Published var settings = AppModel.savedSettings() { didSet { save(settings) } }
+    /// Every setting. Saved as it changes.
+    @Published var prefs = Prefs.load() {
+        didSet {
+            guard prefs != oldValue else { return }
+            TargetRange.high = prefs.targetHigh
+            #if DEBUG
+            if Demo.on { return }
+            #endif
+            prefs.save()
+        }
+    }
+    var settings: AlarmSettings { get { prefs.alarms } set { prefs.alarms = newValue.sanitized() } }
+
+    // Where the app is: the tab, the page under You, and the sheet on top.
+    @Published var tab = AppTab.now
+    @Published var trends = TrendsPart.graph
+    @Published var path: [Place] = []
+    @Published var sheet: AppSheet?
+    @Published var undo: Undo?
 
     private(set) var me: UUID?
     let alarms = Alarms(logs: false)
@@ -33,6 +51,7 @@ final class AppModel: ObservableObject {
     var own: Bool { person?.own ?? true }
 
     private init() {
+        TargetRange.high = prefs.targetHigh
         #if DEBUG
         if Demo.on { startDemo(); return }
         #endif
@@ -191,7 +210,7 @@ final class AppModel: ObservableObject {
         let past = feed.readings.suffix(120).filter { now.timeIntervalSince($0.at) >= -120 }
         let recent = past.filter { now.timeIntervalSince($0.at) <= 30 * 60 || $0 == past.last }
         let before = alarmState
-        let result = AlarmEngine.evaluate(Array(recent), now: now, settings: rules, state: alarmState)
+        let result = AlarmEngine.evaluate(Array(recent), now: now, settings: rules, state: alarmState, pausedUntil: own ? prefs.pausedUntil : nil)
         alarmState = result.state
         if !result.cleared.isEmpty { alarms.silence() }
         if alarmState.activeSince[.urgentLow] == nil || !feed.isFresh(now: now) { urgentOnScreen = false } // an old number is nothing to act on
@@ -239,6 +258,17 @@ final class AppModel: ObservableObject {
     func log(_ new: [LogEntry]) -> Bool { change { try $0.save(new) } }
     func delete(_ entry: LogEntry) -> Bool { change { try $0.delete(entry.id) } }
 
+    /// Saves, and offers it back for a few seconds.
+    func logged(_ new: [LogEntry], _ text: String) -> Bool {
+        guard log(new) else { return false }
+        undo = Undo(text: S("entry_saved", text), entries: new.map(\.id))
+        return true
+    }
+    func takeBack(_ undo: Undo) {
+        _ = change { book in for id in undo.entries { try book.delete(id) } }
+        self.undo = nil
+    }
+
     private func change(_ how: (inout Logbook) throws -> Void) -> Bool {
         guard var book = logbook, (try? how(&book)) != nil else { return false }
         logbook = book
@@ -257,31 +287,56 @@ final class AppModel: ObservableObject {
     /// Finger-pricks to draw on your own graph.
     var pricks: [LogEntry] { own ? entries.filter { $0.kind == .fingerstick } : [] }
 
-    var insulinWorking: Double { InsulinOnBoard.total(entries, now: now, action: InsulinAction()) }
+    var insulinWorking: Double { InsulinOnBoard.total(entries, now: now, action: prefs.insulin) }
 
-    // MARK: settings
+    // MARK: Today, and what Now says
 
-    private static func savedSettings() -> AlarmSettings {
-        let d = UserDefaults.standard
-        func on(_ key: String, _ normally: Bool) -> Bool { d.object(forKey: key) as? Bool ?? normally }
-        var s = AlarmSettings()
-        s.lowEnabled = on("alarmLow", true)
-        s.goingLowEnabled = on("alarmGoingLow", true)
-        s.signalLossEnabled = on("alarmNoReadings", true)
-        s.highEnabled = on("alarmHigh", false)
-        s.fastFallEnabled = on("alarmFastFall", true)
-        s.fastRiseEnabled = on("alarmFastRise", false)
-        return s
+    /// Your own logbook next to your own readings; nobody else's glucose is ever explained by your meals.
+    var mine: [LogEntry] { own ? entries : [] }
+
+    var modes: ActiveModes {
+        var fasting = prefs.fasting
+        if let place = prefs.place, let day = PrayerTimes.of(Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: now), lat: place.lat, lng: place.lng, method: place.method) {
+            func minute(_ date: Date) -> Int { let c = Calendar.current.dateComponents([.hour, .minute], from: date); return c.hour! * 60 + c.minute! }
+            fasting.suhoorEnds = minute(day.fajr)
+            fasting.iftar = minute(day.maghrib)
+        }
+        return Modes.active(now: now, manualWorkoutUntil: prefs.workoutUntil, manualWorkoutStart: prefs.workoutStart, events: mine, fasting: fasting, sickSince: prefs.sickSince)
     }
 
-    private func save(_ s: AlarmSettings) {
-        defaults.set(s.lowEnabled, forKey: "alarmLow")
-        defaults.set(s.goingLowEnabled, forKey: "alarmGoingLow")
-        defaults.set(s.signalLossEnabled, forKey: "alarmNoReadings")
-        defaults.set(s.highEnabled, forKey: "alarmHigh")
-        defaults.set(s.fastFallEnabled, forKey: "alarmFastFall")
-        defaults.set(s.fastRiseEnabled, forKey: "alarmFastRise")
+    var brief: Brief? {
+        guard own else { return nil }
+        return HomeBriefs.of(feed.readings, events: mine, now: now, action: prefs.insulin, treatedAt: treatedAt, modes: modes)
     }
+
+    /// One of your gym days, or a workout today.
+    var gymToday: Bool {
+        let days: [DayOfWeek] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
+        let m = modes
+        return prefs.goal.gymDays.contains(days[Calendar.current.component(.weekday, from: now) - 1]) || m.workingOut || m.lastWorkoutEnd.map { Calendar.current.isDate($0, inSameDayAs: now) } ?? false
+    }
+
+    /// Opens a page under You from anywhere.
+    func open(_ place: Place) {
+        sheet = nil
+        tab = .you
+        path = [place]
+    }
+
+    var pausedUntil: Date? { prefs.pausedUntil.flatMap { $0 > now ? $0 : nil } }
+
+    func pause(_ minutes: Int?) {
+        prefs.pausedUntil = minutes.map { Date().addingTimeInterval(Double($0 * 60)) }
+        if minutes != nil, alarmState.activeSince[.urgentLow] == nil { alarms.silence() }
+        tick()
+    }
+
+    func startWorkout(_ minutes: Int) {
+        prefs.workoutStart = Date()
+        prefs.workoutUntil = Date().addingTimeInterval(Double(minutes * 60))
+        now = Date()
+    }
+    func endWorkout() { now = Date(); prefs.workoutUntil = now }
 
     #if DEBUG
     /// Pictures on GitHub: every screen with made-up numbers. Not in the app you install.
@@ -293,9 +348,14 @@ final class AppModel: ObservableObject {
         person = people.last
         feed = Feed(source: Demo.kind == "sample" ? .sample : .cloud, readings: Demo.readings(now))
         entries = Demo.entries(now)
+        prefs = Prefs()
+        prefs.goal.kind = .bulk
+        prefs.profile = Profile(weightKg: 80, heightCm: 180, ageYears: 29, sex: .male)
+        if Demo.screen == "today" { prefs.fasting.on = true; prefs.sickSince = now.addingTimeInterval(-3600) }
         let level = feed.readings.last?.mgDl ?? 0
         if level < 70 { alarmState.activeSince[level < 55 ? .urgentLow : .low] = now }
         urgentOnScreen = Demo.kind == "urgent"
+        Demo.open(self)
     }
     #endif
 }
@@ -321,12 +381,38 @@ enum Demo {
         return SampleData.day(endingAt: now).readings.filter { $0.at < start } + recent
     }
 
+    /// Any tab, page or sheet by its name, for the pictures.
+    @MainActor static func open(_ app: AppModel) {
+        if let tab = AppTab(rawValue: screen) { app.tab = tab }
+        if let part = TrendsPart(rawValue: screen) { app.tab = .trends; app.trends = part }
+        if let place = Place.named(screen) { app.tab = .you; app.path = [place] }
+        app.sheet = switch screen {
+        case "add": .choose
+        case "meal": .add(.carb)
+        case "insulindose": .add(.insulin)
+        case "prick": .add(.fingerstick)
+        case "ketone": .add(.ketone)
+        case "today": .today
+        case "arrange": .arrange
+        case "stats": .stats
+        case "change": app.entries.first { $0.kind == .insulin }.map(AppSheet.change)
+        case "detail": app.entries.last { $0.kind == .carb }.map(AppSheet.meal)
+        default: nil
+        }
+    }
+
     static func entries(_ now: Date) -> [LogEntry] {
         guard screen != "empty" else { return [] }
         func at(_ hoursAgo: Double) -> Date { now.addingTimeInterval(-hoursAgo * 3600) }
+        var breakfast = LogEntry(at: at(6.5), kind: .carb, value: 44, note: arabic ? "فول وعيش" : "Foul and bread")
+        (breakfast.fiber, breakfast.protein, breakfast.fat, breakfast.kcal, breakfast.mealType) = (12, 18, 9, 390, 1)
+        var lunch = LogEntry(at: at(3), kind: .carb, value: 64, note: arabic ? "كشري" : "Koshari")
+        (lunch.fiber, lunch.protein, lunch.fat, lunch.kcal, lunch.mealType) = (8, 15, 11, 480, 2)
         return [
-            LogEntry(at: at(17), kind: .basal, value: 20), LogEntry(at: at(6.8), kind: .insulin, value: 4.5), LogEntry(at: at(6.5), kind: .carb, value: 44),
-            LogEntry(at: at(4), kind: .fingerstick, value: 131), LogEntry(at: at(3.2), kind: .insulin, value: 6.5), LogEntry(at: at(3), kind: .carb, value: 64),
+            LogEntry(at: at(30), kind: .carb, value: 52, note: arabic ? "مكرونة" : "Pasta", site: nil), LogEntry(at: at(30.1), kind: .insulin, value: 5),
+            LogEntry(at: at(17), kind: .basal, value: 20, site: "THIGH_LEFT"), LogEntry(at: at(6.8), kind: .insulin, value: 4.5, site: "ABDOMEN_LEFT", mealId: breakfast.id), breakfast,
+            LogEntry(at: at(4), kind: .fingerstick, value: 131), LogEntry(at: at(3.2), kind: .insulin, value: 6.5, site: "ABDOMEN_RIGHT", mealId: lunch.id), lunch,
+            LogEntry(at: at(1.5), kind: .activity, value: 25, note: arabic ? "مشي" : "Walk"),
         ]
     }
 }

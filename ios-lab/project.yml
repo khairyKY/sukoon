@@ -7,7 +7,7 @@ options:
   deploymentTarget: { iOS: "26.1" }
 settings:
   SWIFT_VERSION: "5.0"
-  MARKETING_VERSION: "0.22.2"
+  MARKETING_VERSION: "0.23.0"
   CURRENT_PROJECT_VERSION: "1"
 targets:
   SukoonCore:
@@ -24,6 +24,12 @@ targets:
       - { path: ../web/config.js, buildPhase: resources }
       - { path: ../app/src/main/res/font/newsreader.ttf, buildPhase: resources }
       - { path: build/sukoon-alarm.caf, buildPhase: resources } # sound.sh makes it
+      # android.py makes these from the Android app: its words, icons and alarm sounds
+      - { path: build/Icons.xcassets }
+      - { path: build/words-en.json, buildPhase: resources }
+      - { path: build/words-ar.json, buildPhase: resources }
+      - { path: build/words-ar-001.json, buildPhase: resources }
+      - { path: build/Sounds, buildPhase: resources, type: folder }
     dependencies: [{ target: SukoonCore }, { target: SukoonWidgets }]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.sukoon.app
@@ -43,8 +49,12 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         UIBackgroundModes: [bluetooth-central, audio]
         ITSAppUsesNonExemptEncryption: false
-        NSBluetoothAlwaysUsageDescription: Connects to the fake sensor on your laptop, or to your own sensor in a supervised test.
-        NSCameraUsageDescription: Scans the hand-over code on your laptop's screen.
+        NSBluetoothAlwaysUsageDescription: Connects to your glucose meter, and to your own sensor in a supervised test.
+        NSCameraUsageDescription: Photographs your meal, reads barcodes and nutrition labels, and scans a code from your other phone.
+        NSMicrophoneUsageDescription: Hears what you ate, took or did, so you can say it instead of typing.
+        NSSpeechRecognitionUsageDescription: Turns what you say into words for your logbook.
+        NSPhotoLibraryAddUsageDescription: Saves a report or a picture you asked for.
+        NSSupportsLiveActivities: true
         NSAlarmKitUsageDescription: Tests whether alarms ring with the phone locked.
   # One extension only: a free Apple ID makes 10 app IDs a week. It has its own Reading and Feed, so it doesn't use SukoonCore.
   SukoonWidgets:

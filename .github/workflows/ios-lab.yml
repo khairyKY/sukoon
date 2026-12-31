@@ -5,7 +5,7 @@ name: Sukoon for iPhone
 on:
   push:
     branches: ['feat/iphone-alarm-lab', 'feat/iphone-one-app']
-    paths: ['ios-lab/**', 'ios-app/widgets/**', 'ios-app/sukoon-widget/**', '.github/workflows/ios-lab.yml', 'tools/libre2_reference.py', 'web/config.js']
+    paths: ['ios-lab/**', 'ios-app/widgets/**', 'ios-app/sukoon-widget/**', '.github/workflows/ios-lab.yml', 'tools/libre2_reference.py', 'web/config.js', 'app/src/main/res/**']
   workflow_dispatch:
 
 permissions:
@@ -46,6 +46,7 @@ jobs:
       - name: Make the Xcode project
         run: |
           command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          python3 android.py
           bash sound.sh
           xcodegen generate
       - name: Build for the iPhone (unsigned)

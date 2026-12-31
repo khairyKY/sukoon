@@ -2,7 +2,7 @@ import AVFAudio
 import SukoonCore
 import SwiftUI
 
-enum Place: Hashable { case alarms, sensor, people, sensorTest, log }
+
 
 struct YouView: View {
     @EnvironmentObject private var app: AppModel

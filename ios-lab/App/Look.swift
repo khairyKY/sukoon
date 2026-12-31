@@ -3,60 +3,11 @@ import SukoonCore
 import SwiftUI
 import UIKit
 
-// MARK: words
-
-/// "en", "ar" (Egyptian) or "ar-001" (Standard Arabic). Until someone chooses, the phone's own.
-var language: String {
-    if let chosen = UserDefaults.standard.string(forKey: "lang"), !chosen.isEmpty { return chosen }
-    guard Locale.preferredLanguages.first?.hasPrefix("ar") == true else { return "en" }
-    return Locale.current.region?.identifier == "EG" ? "ar" : "ar-001"
-}
-var arabic: Bool { language != "en" }
-/// The languages side by side, so none is forgotten. Standard Arabic is left out where it reads the same.
-func t(_ english: String, _ egyptian: String, _ standard: String? = nil) -> String {
-    switch language {
-    case "en": english
-    case "ar-001": standard ?? egyptian
-    default: egyptian
-    }
-}
-let languages = [("en", "English"), ("ar", "عربي مصري"), ("ar-001", "العربية الفصحى")]
-
-struct LanguageMenu<Label: View>: View {
-    @AppStorage("lang") private var lang = ""
-    var changed: () -> Void = {}
-    @ViewBuilder let label: Label
-
-    var body: some View {
-        Menu {
-            Picker(t("Language", "اللغة"), selection: Binding(get: { language }, set: { lang = $0; changed() })) {
-                ForEach(languages, id: \.0) { Text($0.1).tag($0.0) }
-            }
-            .pickerStyle(.inline)
-        } label: { label }
-    }
-}
-
-func amount(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...1)).grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) }
-
-private let clock: DateFormatter = {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.dateFormat = "HH:mm"
-    return f
-}()
-func time(_ date: Date) -> String { clock.string(from: date) }
-func ago(_ date: Date, _ now: Date) -> String {
-    let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
-    if minutes < 1 { return t("just now", "دلوقتي", "الآن") }
-    return minutes < 120 ? t("\(minutes) min ago", "من \(minutes) دقيقة", "منذ \(minutes) دقيقة") : t("\(minutes / 60) h ago", "من \(minutes / 60) ساعة", "منذ \(minutes / 60) ساعة")
-}
-
 enum Level {
     case veryLow, low, inRange, high
-    init(_ mgDl: Int) { self = mgDl < AlarmSettings.urgentLow ? .veryLow : mgDl < 70 ? .low : mgDl > 180 ? .high : .inRange }
+    init(_ mgDl: Int) { self = mgDl < AlarmSettings.urgentLow ? .veryLow : mgDl < 70 ? .low : mgDl > TargetRange.high ? .high : .inRange }
     var isLow: Bool { self == .veryLow || self == .low }
-    var color: Color { isLow ? Look.red : self == .high ? Look.amber : Look.green }
+    var color: Color { isLow ? Look.red : self == .high ? Look.amber : Look.range }
 
     func words(_ trend: Int?) -> String {
         let level = switch self {
@@ -80,16 +31,54 @@ enum Level {
 
 // MARK: colours and type
 
-enum Look {
-    static let ink = both(0x1E2B26, 0xF0ECE3), sub = both(0x5E6B64, 0xA6B1AA), line = both(0xE4DFD4, 0x3A4842)
-    static let paper = both(0xF4F1EA, 0x16201C), card = both(0xFFFFFF, 0x26352F), sand = both(0xE7E2D8, 0x33413B)
-    static let green = both(0x2E5C4A, 0x8FD0B2), red = both(0xA23F35, 0xF0A096), amber = both(0x8A5A1E, 0xE3B478)
-    static let lowCard = both(0xF0DAD5, 0x4A2723), notice = both(0xF1E2CC, 0x46351D), noticeInk = both(0x6E4615, 0xF1E2CC)
-    /// Under white text, the same day and night.
-    static let greenFill = Color(uiColor: hex(0x2E5C4A)), plusFill = Color(uiColor: hex(0x3E7A63)), redFill = Color(uiColor: hex(0xA23F35)), sampleFill = Color(uiColor: hex(0x4B4285))
+/// You → Appearance → Colour: Android's six themes. Glucose colours never change with them.
+enum Theme: String, CaseIterable, Codable {
+    case sage = "SAGE", rose = "ROSE", tide = "TIDE", dusk = "DUSK", lagoon = "LAGOON", slate = "SLATE"
+    static var current: Theme { Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .sage }
 
-    private static func hex(_ v: Int) -> UIColor { UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
-    private static func both(_ day: Int, _ night: Int) -> Color { Color(uiColor: UIColor { hex($0.userInterfaceStyle == .dark ? night : day) }) }
+    /// accent, light, deep, mist, mist at night, paper, paper at night, card at night, sand, sand at night
+    var tones: [Int] {
+        switch self {
+        case .sage: [0x3E7A63, 0x8FD0B2, 0x2E5C4A, 0xDCE8E0, 0x26453A, 0xF4F1EA, 0x16201C, 0x26352F, 0xE7E2D8, 0x33413B]
+        case .rose: [0xA44C78, 0xE3A3C4, 0x7C3459, 0xF0D9E7, 0x4A2B3C, 0xF7F0F2, 0x1B1218, 0x2F232A, 0xECE1E5, 0x3A2C33]
+        case .tide: [0x3A6E93, 0x8DB9D9, 0x29506E, 0xD3E3EF, 0x243A4D, 0xF1F3F4, 0x111922, 0x212C38, 0xE1E6EA, 0x2A3540]
+        case .dusk: [0x675CA6, 0xB0A8E0, 0x4B4285, 0xE0DCF2, 0x332E50, 0xF3F2F6, 0x15141E, 0x262433, 0xE4E2EC, 0x2E2C3C]
+        case .lagoon: [0x237A85, 0x7CC3CC, 0x1B5C64, 0xCBE5E8, 0x21434A, 0xF1F4F3, 0x10191C, 0x202E31, 0xE1E8E7, 0x2A3638]
+        case .slate: [0x56687A, 0xA7B8C8, 0x3E4D5C, 0xDCE3E9, 0x2F3A44, 0xF2F3F4, 0x14171B, 0x24292F, 0xE3E5E8, 0x2D3238]
+        }
+    }
+    var name: String { S("colour_\(rawValue.lowercased())") }
+}
+
+enum Look {
+    private static var c: [Int] { Theme.current.tones }
+    static let ink = both(0x1E2B26, 0xF0ECE3), sub = both(0x5E6B64, 0xA6B1AA), line = both(0xE4DFD4, 0x3A4842)
+    static let red = both(0xA23F35, 0xF0A096), amber = both(0x8A5A1E, 0xE3B478), range = both(0x2E5C4A, 0x8FD0B2)
+    static let lowCard = both(0xF6DFDB, 0x4A2723), notice = both(0xF1E2CC, 0x46351D), noticeInk = both(0x6E4615, 0xF1E2CC)
+    static let violet = both(0x675CA6, 0xB0A8E0), leaf = both(0x4A7D3A, 0x9CCB8B), berry = both(0xA23F55, 0xF0A0B0)
+    static var paper: Color { both(c[5], c[6]) }
+    static var card: Color { both(0xFFFFFF, c[7]) }
+    static var sand: Color { both(c[8], c[9]) }
+    /// The theme's own colour, for text and icons, and its wash behind them.
+    static var green: Color { both(c[2], c[1]) }
+    static var mist: Color { both(c[3], c[4]) }
+    /// Under white text, the same day and night.
+    static var greenFill: Color { Color(uiColor: hex(c[2])) }
+    static var plusFill: Color { Color(uiColor: hex(c[0])) }
+    static let redFill = Color(uiColor: hex(0xA23F35)), sampleFill = Color(uiColor: hex(0x4B4285)), amberFill = Color(uiColor: hex(0xC88A3E)), rangeFill = Color(uiColor: hex(0x3E7A63))
+
+    static func hex(_ v: Int) -> UIColor { UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
+    static func both(_ day: Int, _ night: Int) -> Color { Color(uiColor: UIColor { hex($0.userInterfaceStyle == .dark ? night : day) }) }
+    /// One fixed colour that lightens at night, for the coloured tiles.
+    static func tint(_ v: Int) -> Color {
+        Color(uiColor: UIColor { traits in
+            let day = hex(v)
+            guard traits.userInterfaceStyle == .dark else { return day }
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+            day.getRed(&r, green: &g, blue: &b, alpha: nil)
+            return UIColor(red: r + (1 - r) * 0.45, green: g + (1 - g) * 0.45, blue: b + (1 - b) * 0.45, alpha: 1)
+        })
+    }
 
     /// Newsreader Light, the number's own type.
     static func number(_ size: CGFloat) -> Font {
@@ -97,25 +86,204 @@ enum Look {
         let descriptor = UIFontDescriptor(fontAttributes: [.name: "Newsreader16pt-Regular", UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [weight: 300, optical: 72]])
         return Font(UIFont(descriptor: descriptor, size: size))
     }
+    /// Titles and figures: Android's serif. It has no Arabic letters, so Arabic gets the phone's own, bold.
+    static func serif(_ size: CGFloat, _ style: Font.TextStyle = .title2) -> Font {
+        arabic ? .system(style, weight: .bold) : .custom("Newsreader16pt-Regular", size: size, relativeTo: style)
+    }
+    /// Figures keep the serif in every language.
+    static func figure(_ size: CGFloat) -> Font { .custom("Newsreader16pt-Regular", size: size, relativeTo: .title2) }
 }
 
 // MARK: pieces
 
-/// A tab or a pushed screen: large title, paper background, room for the floating bar.
-struct Page<Content: View>: View {
+/// One of Android's line icons.
+struct Icon: View {
+    let name: String
+    var size: CGFloat = 24
+    init(_ name: String, _ size: CGFloat = 24) { self.name = name; self.size = size }
+    @ScaledMetric(relativeTo: .body) private var scale = 1.0
+    var body: some View { Image(name).resizable().scaledToFit().frame(width: size * min(scale, 1.5), height: size * min(scale, 1.5)).accessibilityHidden(true) }
+}
+
+/// A tab or a pushed screen: Android's serif title on paper, under the iPhone's own back button.
+struct Page<Content: View, Trailing: View>: View {
     let title: String
     var bar = true
     @ViewBuilder let content: Content
+    @ViewBuilder let trailing: Trailing
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 18) { content }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, bar ? 110 : 32)
+            VStack(alignment: .leading, spacing: 14) {
+                if !title.isEmpty {
+                    HStack(alignment: .lastTextBaseline) {
+                        Text(title).font(Look.serif(36, .largeTitle)).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 8)
+                        trailing
+                    }
+                    .padding(.horizontal, 4)
+                }
+                content
+            }
+            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, bar ? 110 : 32)
         }
         .background(Look.paper)
         .foregroundStyle(Look.ink)
-        .navigationTitle(title)
-        .toolbarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
     }
+}
+extension Page where Trailing == EmptyView {
+    init(title: String, bar: Bool = true, @ViewBuilder content: () -> Content) { self.init(title: title, bar: bar, content: content, trailing: { EmptyView() }) }
+}
+
+/// A sheet: close on one side, the title, and one button on the other.
+struct Sheet<Content: View, Trailing: View>: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    @ViewBuilder let content: Content
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                RoundButton(icon: "ic_close", label: S("entry_close")) { dismiss() }.frame(minWidth: 88, alignment: .leading)
+                Spacer(minLength: 0)
+                Text(title).font(Look.serif(26, .title2)).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                trailing.frame(minWidth: 88, alignment: .trailing)
+            }
+            .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 10)
+            ScrollView { VStack(alignment: .leading, spacing: 12) { content }.padding(.horizontal, 16).padding(.bottom, 28) }.scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
+        }
+        .foregroundStyle(Look.ink).background(Look.paper).tint(Look.green).presentationDragIndicator(.visible)
+        .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
+    }
+}
+extension Sheet where Trailing == EmptyView {
+    init(title: String, @ViewBuilder content: () -> Content) { self.init(title: title, content: content, trailing: { EmptyView() }) }
+}
+
+struct RoundButton: View {
+    let icon: String
+    let label: String
+    var fill = Look.card
+    var ink = Look.ink
+    var size: CGFloat = 44
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) { Icon(icon, size * 0.48).foregroundStyle(ink).frame(width: size, height: size).background(fill, in: .circle).contentShape(.circle) }
+            .buttonStyle(.plain).accessibilityLabel(label)
+    }
+}
+
+/// The small word over a group, as on Android.
+struct Eyebrow<Trailing: View>: View {
+    let text: String
+    @ViewBuilder let trailing: Trailing
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(arabic ? text : text.uppercased()).font(.footnote.weight(.semibold)).kerning(arabic ? 0 : 0.8).foregroundStyle(Look.sub).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            trailing.font(.subheadline.weight(.semibold)).foregroundStyle(Look.green)
+        }
+        .padding(.horizontal, 4).padding(.top, 6)
+    }
+}
+extension Eyebrow where Trailing == EmptyView { init(_ text: String) { self.init(text: text) { EmptyView() } } }
+
+/// A small rounded label: "1.4 u active".
+struct Tag: View {
+    let text: String
+    var icon: String?
+    var fill = Look.mist
+    var ink = Look.green
+    init(_ text: String, icon: String? = nil, fill: Color = Look.mist, ink: Color = Look.green) { self.text = text; self.icon = icon; self.fill = fill; self.ink = ink }
+    var body: some View {
+        HStack(spacing: 5) { if let icon { Icon(icon, 14) }; Text(text) }
+            .font(.footnote.weight(.semibold)).lineLimit(1).foregroundStyle(ink).padding(.horizontal, 12).frame(minHeight: 28).background(fill, in: .capsule)
+    }
+}
+
+/// Lays its views out like words: as many as fit, then a new line.
+struct Flow: Layout {
+    var gap: CGFloat = 8
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { place(subviews, in: proposal.width ?? .infinity).size }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let laid = place(subviews, in: bounds.width)
+        for (view, at) in zip(subviews, laid.at) { view.place(at: CGPoint(x: bounds.minX + at.x, y: bounds.minY + at.y), proposal: ProposedViewSize(width: min(view.sizeThatFits(.unspecified).width, bounds.width), height: nil)) }
+    }
+    private func place(_ views: Subviews, in width: CGFloat) -> (size: CGSize, at: [CGPoint]) {
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0, at: [CGPoint] = []
+        for view in views {
+            let one = view.sizeThatFits(.unspecified)
+            if x > 0, x + one.width > width { x = 0; y += row + gap; row = 0 }
+            at.append(CGPoint(x: x, y: y))
+            x += min(one.width, width) + gap
+            widest = max(widest, x - gap)
+            row = max(row, one.height)
+        }
+        return (CGSize(width: widest, height: y + row), at)
+    }
+}
+
+/// A row that opens something: icon in a wash, words, and a chevron.
+struct IconRow<Trailing: View>: View {
+    let icon: String
+    let title: String
+    var sub: String?
+    var tint = Look.green
+    @ViewBuilder let trailing: Trailing
+    var body: some View {
+        HStack(spacing: 12) {
+            Icon(icon, 20).foregroundStyle(tint).frame(width: 36, height: 36).background(tint.opacity(0.13), in: .circle)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.body.weight(.semibold))
+                if let sub, !sub.isEmpty { Text(sub).font(.subheadline).foregroundStyle(Look.sub) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            trailing.foregroundStyle(Look.sub)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 64).contentShape(.rect)
+    }
+}
+
+/// A switch row, in the theme's colour.
+struct Switch: View {
+    let title: String
+    var sub: String?
+    @Binding var on: Bool
+    init(_ title: String, sub: String? = nil, on: Binding<Bool>) { self.title = title; self.sub = sub; _on = on }
+    var body: some View {
+        Toggle(isOn: $on) { VStack(alignment: .leading, spacing: 2) { Text(title); if let sub { Text(sub).font(.subheadline).foregroundStyle(Look.sub) } } }
+            .tint(Look.plusFill).padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: sub == nil ? 52 : 62)
+    }
+}
+
+/// Minus, a value, plus.
+struct Stepped: View {
+    let title: String
+    var sub: String?
+    let value: String
+    let less: () -> Void
+    let more: () -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) { Text(title); if let sub { Text(sub).font(.subheadline).foregroundStyle(Look.sub) } }
+            Spacer(minLength: 0)
+            RoundButton(icon: "ic_minus", label: S("food_less"), fill: Look.mist, ink: Look.green, action: less)
+            Text(value).font(.body.weight(.semibold)).monospacedDigit().multilineTextAlignment(.center).frame(minWidth: 58)
+            RoundButton(icon: "ic_plus", label: S("food_more"), fill: Look.mist, ink: Look.green, action: more)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 62)
+    }
+}
+
+struct SmallNote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).font(.footnote).foregroundStyle(Look.sub).padding(.horizontal, 4).frame(maxWidth: .infinity, alignment: .leading) }
 }
 
 struct Titled<Content: View>: View {
@@ -125,7 +293,7 @@ struct Titled<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            if let title { Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Look.sub).padding(.horizontal, 16).accessibilityAddTraits(.isHeader) }
+            if let title { Eyebrow(title) }
             content
             if let note { Text(note).font(.footnote).foregroundStyle(Look.sub).padding(.horizontal, 16) }
         }
@@ -265,10 +433,10 @@ struct GlucoseChart: View {
         let top = max(220, (points.map(\.mgDl).max() ?? 0) + 20)
         let lines = History.stretches(points, gap: max(20 * 60, to.timeIntervalSince(from) / 300 * 3))
         Chart {
-            RectangleMark(xStart: .value("", from), xEnd: .value("", to), yStart: .value("", 70), yEnd: .value("", 180)).foregroundStyle(Look.green.opacity(0.13))
+            RectangleMark(xStart: .value("", from), xEnd: .value("", to), yStart: .value("", 70), yEnd: .value("", 180)).foregroundStyle(Look.range.opacity(0.13))
             ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
                 ForEach(line, id: \.at) { LineMark(x: .value("Time", $0.at), y: .value("mg/dL", $0.mgDl), series: .value("", i)) }
-                    .foregroundStyle(Look.green).lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+                    .foregroundStyle(Look.range).lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
             }
             ForEach(points.filter { Level($0.mgDl) != .inRange }, id: \.at) {
                 PointMark(x: .value("Time", $0.at), y: .value("mg/dL", $0.mgDl)).symbolSize(12).foregroundStyle(Level($0.mgDl).color)

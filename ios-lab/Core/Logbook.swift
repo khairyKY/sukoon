@@ -1,7 +1,7 @@
 import Foundation
 
 /// One thing logged: a meal, insulin, a finger-prick, a workout. Same names as Android's events, so a backup can move between them.
-public struct LogEntry: Codable, Equatable, Identifiable, Sendable {
+public struct LogEntry: Codable, Hashable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
         case carb = "CARB", insulin = "INSULIN", basal = "BASAL", fingerstick = "FINGERSTICK"
         case activity = "ACTIVITY", note = "NOTE", ketone = "KETONE", weight = "WEIGHT"
@@ -26,9 +26,52 @@ public struct LogEntry: Codable, Equatable, Identifiable, Sendable {
     /// Grams of carbs, units, meter mg/dL, minutes, mmol/L or kg, by kind.
     public var value: Double?
     public var note: String?
+    /// The app an imported entry came from; nil = logged in Sukoon.
+    public var source: String?
+    /// 1 breakfast, 2 lunch, 3 dinner, 4 snack; nil = not given.
+    public var mealType: Int?
+    // A meal's nutrients beyond its carbs, in grams, and its energy in kcal.
+    public var fiber: Double?
+    public var sugar: Double?
+    public var protein: Double?
+    public var fat: Double?
+    public var kcal: Double?
+    /// Where an insulin dose or a finger-prick went (InjectionSite or FingerSite raw value); nil = not given.
+    public var site: String?
+    /// The meal a rapid dose was taken for; nil = matched to a meal by time.
+    public var mealId: UUID?
+    /// You said when you ate it, so an import never moves it.
+    public var timeSet = false
+    /// Several meals in one: nothing is learned from it.
+    public var summary = false
+    /// Carbs taken to treat a low: not a meal.
+    public var treatment = false
 
-    public init(id: UUID = UUID(), at: Date, kind: Kind, value: Double? = nil, note: String? = nil) {
+    public init(id: UUID = UUID(), at: Date, kind: Kind, value: Double? = nil, note: String? = nil, site: String? = nil, mealId: UUID? = nil, treatment: Bool = false) {
         self.id = id; self.at = at; self.kind = kind; self.value = value; self.note = note
+        self.site = site; self.mealId = mealId; self.treatment = treatment
+    }
+
+    /// Logbooks from before 0.23 have only the first five.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        at = try c.decode(Date.self, forKey: .at)
+        kind = try c.decode(Kind.self, forKey: .kind)
+        value = try c.decodeIfPresent(Double.self, forKey: .value)
+        note = try c.decodeIfPresent(String.self, forKey: .note)
+        source = try c.decodeIfPresent(String.self, forKey: .source)
+        mealType = try c.decodeIfPresent(Int.self, forKey: .mealType)
+        fiber = try c.decodeIfPresent(Double.self, forKey: .fiber)
+        sugar = try c.decodeIfPresent(Double.self, forKey: .sugar)
+        protein = try c.decodeIfPresent(Double.self, forKey: .protein)
+        fat = try c.decodeIfPresent(Double.self, forKey: .fat)
+        kcal = try c.decodeIfPresent(Double.self, forKey: .kcal)
+        site = try c.decodeIfPresent(String.self, forKey: .site)
+        mealId = try c.decodeIfPresent(UUID.self, forKey: .mealId)
+        timeSet = try c.decodeIfPresent(Bool.self, forKey: .timeSet) ?? false
+        summary = try c.decodeIfPresent(Bool.self, forKey: .summary) ?? false
+        treatment = try c.decodeIfPresent(Bool.self, forKey: .treatment) ?? false
     }
 
     public var isValid: Bool {

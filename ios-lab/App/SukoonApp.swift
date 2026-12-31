@@ -29,83 +29,116 @@ struct SukoonApp: App {
     }
 }
 
+enum AppTab: String { case now, trends, you }
+enum TrendsPart: String, CaseIterable { case graph, logbook, insights, report, ask }
+
+/// Every page under You.
+enum Place: Hashable {
+    case sensor, alarms, people, insulin, reminders, meter, supplies, clinic, goals, apps, backup, appearance, widgets, help, profile, lock, sensorTest, log
+    case guide(String)
+
+    static func named(_ name: String) -> Place? {
+        if name.hasPrefix("guide") { return .guide(String(name.dropFirst(6))) }
+        let all: [Place] = [.sensor, .alarms, .people, .insulin, .reminders, .meter, .supplies, .clinic, .goals, .apps, .backup, .appearance, .widgets, .help, .profile, .lock, .log]
+        return all.first { "\($0)" == name }
+    }
+}
+
+/// What can lie over the tabs.
+enum AppSheet: Identifiable, Hashable {
+    case choose, today, arrange, stats
+    case add(LogEntry.Kind), change(LogEntry), meal(LogEntry)
+    /// Insulin for a meal already in the logbook.
+    case insulinFor(LogEntry)
+    var id: Self { self }
+}
+
+/// Said at the foot of the screen for a few seconds after a save.
+struct Undo: Equatable {
+    let id = UUID()
+    let text: String
+    let entries: [UUID]
+}
+
 struct Tabs: View {
-    private enum Tab: String, CaseIterable { case now, logbook, trends, you }
     @EnvironmentObject private var app: AppModel
-    @State private var tab = Tab.now
-    @State private var path: [Place] = []
-    @State private var adding = false
-    @State private var changing: LogEntry? // GitHub's picture of it
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            switch tab {
+            switch app.tab {
             case .now: NavigationStack { NowView() }
-            case .logbook: NavigationStack { LogbookView() }
-            case .trends: NavigationStack { TrendsView() }
-            case .you:
-                NavigationStack(path: $path) {
-                    YouView().navigationDestination(for: Place.self) { place in
-                        switch place {
-                        case .alarms: AlarmsView()
-                        case .sensor: SensorView()
-                        case .people: PeopleView()
-                        case .sensorTest: SensorTestView().environment(\.layoutDirection, .leftToRight)
-                        case .log: ConnectionLogView()
-                        }
-                    }
+            case .trends: NavigationStack { TrendsHub() }
+            case .you: NavigationStack(path: $app.path) { YouView().navigationDestination(for: Place.self) { PlaceView(place: $0) } }
+            }
+            if app.tab != .you || app.path.isEmpty { bar }
+            if let undo = app.undo { UndoBar(undo: undo).padding(.bottom, 82).transition(.move(edge: .bottom).combined(with: .opacity)) }
+        }
+        .animation(.snappy, value: app.undo)
+        .tint(Look.green)
+        .sheet(item: $app.sheet) { sheet in
+            Group {
+                switch sheet {
+                case .choose: AddSheet()
+                case .today: TodaySheet()
+                case .arrange: ArrangeSheet()
+                case .stats: StatsSheet()
+                case .add(let kind): EntryView(kind)
+                case .change(let entry): EntryView(changing: entry)
+                case .insulinFor(let meal): EntryView(insulinFor: meal)
+                case .meal(let entry): MealView(id: entry.id)
                 }
             }
-            if tab != .you || path.isEmpty { bar }
+            .environmentObject(app).environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
         }
-        .tint(Look.green)
-        .sheet(isPresented: $adding) { AddView().environmentObject(app).environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight) }
-        #if DEBUG
-        .sheet(item: $changing) { AddView(changing: $0).environmentObject(app) }
-        .onAppear(perform: open)
-        #endif
     }
 
     private var bar: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 0) {
-                button(.now, "drop", t("Now", "دلوقتي", "الآن"))
-                button(.logbook, "book.closed", t("Logbook", "السجل"))
-                button(.trends, "chart.line.uptrend.xyaxis", t("Trends", "الاتجاهات"))
-                button(.you, "person", t("You", "حسابي"))
-            }
-            .padding(4).glassEffect(.regular, in: .capsule)
-            Button { adding = true } label: { Image(systemName: "plus").font(.title2.weight(.semibold)).foregroundStyle(.white).frame(width: 62, height: 62).background(Look.plusFill, in: .circle) }
-                .disabled(app.logbookBroken).accessibilityLabel(t("Add meal, insulin or finger-prick", "سجّل وجبة أو أنسولين أو قياس صباع", "أضف وجبة أو أنسولين أو وخز إصبع"))
+        HStack(spacing: 0) {
+            button(.now, "ic_nav_now", "ic_nav_now_on", S("home_nav_now"))
+            button(.trends, "ic_nav_trends", "ic_nav_trends_on", S("home_nav_trends"))
+            button(.you, "ic_nav_you", "ic_nav_you_on", S("home_nav_you"))
         }
-        .buttonStyle(.plain).padding(.horizontal, 21).padding(.bottom, 4)
+        .padding(4).frame(width: 290).glassEffect(.regular, in: .capsule)
+        .buttonStyle(.plain).padding(.bottom, 4)
         .dynamicTypeSize(...DynamicTypeSize.xLarge) // the bar keeps its size, like Apple's own
     }
 
-    private func button(_ me: Tab, _ icon: String, _ name: String) -> some View {
-        Button { tab = me } label: {
+    private func button(_ me: AppTab, _ icon: String, _ on: String, _ name: String) -> some View {
+        Button { app.tab = me } label: {
             VStack(spacing: 2) {
-                Image(systemName: icon).font(.system(size: 21)).frame(height: 25)
+                Image(app.tab == me ? on : icon).resizable().scaledToFit().frame(width: 24, height: 24)
                 Text(name).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(tab == me ? Look.green : Look.ink).frame(maxWidth: .infinity).frame(height: 54)
-            .background(tab == me ? Look.green.opacity(0.13) : .clear, in: .capsule).contentShape(.capsule)
+            .foregroundStyle(app.tab == me ? Look.green : Look.ink).frame(maxWidth: .infinity).frame(height: 54)
+            .background(app.tab == me ? Look.green.opacity(0.13) : .clear, in: .capsule).contentShape(.capsule)
         }
-        .accessibilityElement(children: .combine).accessibilityAddTraits(tab == me ? [.isButton, .isSelected] : .isButton)
+        .accessibilityElement(children: .ignore).accessibilityLabel(name).accessibilityAddTraits(app.tab == me ? [.isButton, .isSelected] : .isButton)
     }
+}
 
-    #if DEBUG
-    private func open() {
-        guard Demo.on else { return }
-        tab = Tab(rawValue: Demo.screen) ?? (["alarms", "sensor", "people"].contains(Demo.screen) ? .you : .now)
-        switch Demo.screen {
-        case "alarms": path = [.alarms]
-        case "sensor": path = [.sensor]
-        case "people": path = [.people]
-        case "add": adding = true
-        case "change": changing = app.entries.first { $0.kind == .insulin }
-        default: break
+struct UndoBar: View {
+    @EnvironmentObject private var app: AppModel
+    let undo: Undo
+    var body: some View {
+        HStack(spacing: 14) {
+            Text(undo.text).font(.subheadline.weight(.semibold)).lineLimit(2)
+            Button(S("entry_undo")) { app.takeBack(undo) }.font(.subheadline.bold()).frame(minHeight: 44)
+        }
+        .foregroundStyle(.white).padding(.horizontal, 20).background(Look.greenFill, in: .capsule).padding(.horizontal, 20)
+        .task(id: undo.id) { try? await Task.sleep(for: .seconds(6)); if app.undo == undo { app.undo = nil } }
+    }
+}
+
+struct PlaceView: View {
+    let place: Place
+    var body: some View {
+        switch place {
+        case .alarms: AlarmsView()
+        case .sensor: SensorView()
+        case .people: PeopleView()
+        case .sensorTest: SensorTestView().environment(\.layoutDirection, .leftToRight)
+        case .log: ConnectionLogView()
+        default: Page(title: "Soon", bar: false) { EmptyView() }
         }
     }
-    #endif
 }

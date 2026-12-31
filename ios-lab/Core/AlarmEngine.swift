@@ -18,7 +18,7 @@ public struct Reading: Codable, Equatable, Sendable {
     public init(at: Date, mgDl: Int, trend: Int? = nil) { self.at = at; self.mgDl = mgDl; self.trend = trend }
 }
 
-public struct AlarmSettings: Equatable, Sendable {
+public struct AlarmSettings: Codable, Equatable, Sendable {
     /// Deliberately not a setting.
     public static let urgentLow = 55
 
