@@ -140,6 +140,10 @@ struct PlaceView: View {
         case .sensorTest: SensorTestView().environment(\.layoutDirection, .leftToRight)
         case .log: ConnectionLogView()
         case .goals: GoalsView()
+        case .insulin: InsulinView()
+        case .reminders: RemindersView()
+        case .supplies: SuppliesView()
+        case .clinic: ClinicView()
         case .appearance: AppearanceView()
         default: Page(title: "Soon", bar: false) { EmptyView() }
         }

@@ -214,8 +214,3 @@ final class FoodTests: XCTestCase {
         XCTAssertEqual(given.sums[3], 12, accuracy: 1e-9)
     }
 }
-
-// Files supplied are ios-lab/Core/Food.swift and ios-lab/Tests/FoodTests.swift.
-//
-// Public API
-// Food stores a food's nutrients, portion information, and lookup key.

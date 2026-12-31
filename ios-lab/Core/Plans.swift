@@ -1056,5 +1056,3 @@ public enum AfterWorkoutCheck {
         }
     }
 }
-
-// The app owns scheduling, notification rendering, storage and the supplied insulin advice exclusions.

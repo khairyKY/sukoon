@@ -11,7 +11,9 @@ struct TrendsHub: View {
             switch app.trends {
             case .graph: TrendsView()
             case .logbook: LogbookView()
-            default: Page(title: "Soon") { EmptyView() }
+            case .insights: InsightsView()
+            case .report: ReportView()
+            case .ask: AskView()
             }
         }
         .background(Look.paper).toolbar(.hidden, for: .navigationBar)

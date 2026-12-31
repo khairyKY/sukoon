@@ -526,5 +526,3 @@ final class AfterWorkoutCheckTests: XCTestCase {
         XCTAssertTrue(AfterWorkoutCheck.dueWorkouts(events, now: now, done: [plansID(1)]).isEmpty)
     }
 }
-
-// SharedModes JSON and clinic usualMeals are outside the supplied production sources.

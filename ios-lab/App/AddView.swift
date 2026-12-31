@@ -82,7 +82,7 @@ struct AddSheet: View {
     }
 
     private var usual: [UsualMeal] { usualMeals(app.mine.reversed(), now: app.now) }
-    private var repeats: [LogEntry] { quickRepeats(app.mine.reversed()) }
+    private var repeats: [LogEntry] { recentRepeats(app.mine.reversed()) }
 
     /// Opens filled in; one more tap saves it.
     private func again(_ entry: LogEntry, _ label: String) -> some View {

@@ -602,16 +602,5 @@ private extension SoundPack.Role {
 }
 
 private extension Feel {
-    var alarmFeelTitle: String {
-        switch self {
-        case .sos: t("SOS", "استغاثة", "استغاثة")
-        case .pulse: t("Pulse", "نبضة", "نبضة")
-        case .heartbeat: t("Heartbeat", "دقّات القلب", "نبض القلب")
-        case .rising: t("Grows stronger", "بيقوى", "يزداد قوة")
-        case .falling: t("Grows softer", "بيخفّ", "يتناقص تدريجيًا")
-        case .double: t("Double pulse", "نبضتين", "نبضتان")
-        case .tap: t("Tap", "خبطة خفيفة", "نقرة")
-        case .off: t("Off", "مقفول", "متوقف")
-        }
-    }
+    var alarmFeelTitle: String { S("haptic_\(rawValue.lowercased())") }
 }
