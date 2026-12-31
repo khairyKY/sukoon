@@ -27,9 +27,11 @@ public struct EstimatedFood: Identifiable, Equatable, Sendable {
 /// One estimate, whichever way in: foods for the plate, and whatever else was said. A dose is only ever repeated back, never put in a box.
 public struct Estimate: Equatable, Sendable {
     public var foods: [EstimatedFood]
-    public var said: [VoiceEntry] = []
+    public var said: [VoiceEntry]
     /// What could be off most.
     public var doubt: String?
+
+    public init(foods: [EstimatedFood], said: [VoiceEntry] = [], doubt: String? = nil) { self.foods = foods; self.said = said; self.doubt = doubt }
 
     /// Added to Android's own prompts: the range behind each number, and the portion it assumed.
     private static func ranges(_ list: String, arabic: Bool) -> String {

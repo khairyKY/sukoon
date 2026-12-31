@@ -31,6 +31,7 @@ targets:
       - { path: build/words-ar.json, buildPhase: resources }
       - { path: build/words-ar-001.json, buildPhase: resources }
       - { path: build/dishes.json, buildPhase: resources }
+      - { path: build/Licences.txt, buildPhase: resources }
       - { path: Guide/guide-en.json, buildPhase: resources }
       - { path: Guide/guide-ar.json, buildPhase: resources }
       - { path: Guide/guide-ar-001.json, buildPhase: resources }
@@ -50,6 +51,7 @@ targets:
         UILaunchScreen: { UIColorName: Paper }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIAppFonts: [newsreader.ttf]
+        SukoonProjectURL: https://github.com/khairyKY/sukoon
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         UIBackgroundModes: [bluetooth-central, audio, fetch]

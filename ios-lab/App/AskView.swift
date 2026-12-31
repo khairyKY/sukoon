@@ -402,7 +402,7 @@ private enum AskAnswer {
     }
 
     private static let treatment = try! NSRegularExpression(
-        pattern: #"\b(?:insulins?|dos(?:e|es|age|ages|ing)|bolus(?:es)?|basal|corrections?|ratios?|units?|stacking|shots?|inject(?:ion|ions|ing)?|humalog|novorapid|ap(i|y)dra|toujeo|tresiba|lantus|fiasp)\b|\d\s*(?:i\.?u\.?|u)\b|(?:[اأإآ]نسول[يى]ن|[اأإآ]نسل[يى]ن|جرع[ةهت]|جرعات|وحد[ةهت]|وحدات|تصحيح|معامل|نسب[ةهت]|حقن|بول[يو]س)"#,
+        pattern: #"\b(?:insulins?|dos(?:e|es|age|ages|ing)|bolus(?:es)?|basal|corrections?|ratios?|units?|stacking|shots?|inject(?:ion|ions|ing)?|humalog|novorapid|ap(i|y)dra|toujeo|tresiba|lantus|fiasp)\b|\d\s*(?:i\.?u\.?|u)\b|(?:[اأإآ]نسول[يى]ن|[اأإآ]نسل[يى]ن|جرع[ةهت]|جرعات|\d\s*وحد[ةهت]|وحدات|تصحيح|معامل|حقن|بول[يو]س)"#,
         options: .caseInsensitive
     )
     private static let boundary = try! NSRegularExpression(pattern: #"[.!?؟](?=\s)|\n"#)

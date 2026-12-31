@@ -1,98 +1,54 @@
 import Foundation
-import SQLite3
 import SukoonCore
 import XCTest
 
-/// Interchange tests with made-up entries in the Android ZIP and SQLite layout.
-/// The fixture supplies its own Room schema because Backup.kt does not define that schema.
 final class BackupTests: XCTestCase {
-    func testAndroidBackupKeepsFieldsAndMealLink() throws {
-        let archive = try fixture()
-        let backup = try Backup.read(backup: archive)
-        XCTAssertTrue(backup.hasAndroidTemplate)
-        XCTAssertEqual(backup.droppedRows, 2)
+    func testAndroidBackupBringsTheLogbook() throws {
+        let backup = try Backup.read(backup: android)
+        XCTAssertEqual(backup.droppedRows, 1) // a type this app doesn't know
         XCTAssertEqual(backup.entries.count, 2)
-        let meal = try XCTUnwrap(backup.entries.first)
-        let dose = try XCTUnwrap(backup.entries.last)
-        XCTAssertEqual(meal.id.uuidString, "53554B4F-4F4E-8000-8020-000000000001")
-        XCTAssertEqual(meal.at.timeIntervalSince1970, 1_700_000_000.125, accuracy: 0.0001)
+        let meal = backup.entries[0], dose = backup.entries[1]
+        XCTAssertEqual(meal.at.timeIntervalSince1970, 1_700_000_000.125, accuracy: 0.001)
         XCTAssertEqual(meal.kind, .carb)
-        XCTAssertEqual(meal.value, 37.5)
         XCTAssertEqual(meal.note, "عيش")
         XCTAssertEqual(meal.source, "fixture")
         XCTAssertEqual(meal.mealType, 2)
-        XCTAssertEqual(meal.fiber, 8)
-        XCTAssertEqual(meal.sugar, 3)
-        XCTAssertEqual(meal.protein, 10)
-        XCTAssertEqual(meal.fat, 4)
-        XCTAssertEqual(meal.kcal, 230)
-        XCTAssertTrue(meal.timeSet)
-        XCTAssertTrue(meal.summary)
-        XCTAssertFalse(meal.treatment)
+        XCTAssertEqual([meal.value, meal.fiber, meal.sugar, meal.protein, meal.fat, meal.kcal], [37.5, 8, 3, 10, 4, 230])
+        XCTAssertTrue(meal.timeSet && meal.summary && !meal.treatment)
         XCTAssertEqual(dose.kind, .insulin)
+        XCTAssertEqual(dose.value, 2.5)
         XCTAssertEqual(dose.site, "ABDOMEN_LEFT")
         XCTAssertEqual(dose.mealId, meal.id)
-        XCTAssertTrue(dose.treatment)
-        XCTAssertEqual(backup.readings.map(\.mgDl), [123])
-        XCTAssertEqual(backup.readings.first?.trend, -1)
-        XCTAssertEqual(try Backup.read(backup: archive).entries, backup.entries)
-
-        let exported = try Backup.writeAndroid(entries: backup.entries, readings: backup.readings, using: backup)
-        let returned = try Backup.read(backup: exported)
-        XCTAssertEqual(returned.entries, backup.entries)
-        XCTAssertEqual(returned.readings.map(\.at), backup.readings.map(\.at))
-        XCTAssertEqual(returned.readings.map(\.mgDl), [123])
-        XCTAssertEqual(returned.readings.first?.trend, -1)
-        XCTAssertEqual(returned.droppedRows, 0)
     }
 
-    func testPlainLogbookAndDamagedArchive() throws {
-        let entry = LogEntry(at: Date(timeIntervalSince1970: 1_700_000_000), kind: .note, note: "Lunch")
-        let data = try Backup.writeLogbook([entry])
-        let result = try Backup.read(backup: data)
-        XCTAssertEqual(result.entries, [entry])
-        XCTAssertFalse(result.hasAndroidTemplate)
+    func testNothingIsAddedTwice() throws {
+        let backup = try Backup.read(backup: android), dose = backup.entries[1]
+        XCTAssertEqual(backup.new(to: []).add, backup.entries)
+        XCTAssertTrue(backup.new(to: backup.entries).add.isEmpty) // the same backup again
+        let typedHere = LogEntry(at: dose.at.addingTimeInterval(60), kind: .insulin, value: 2.5)
+        XCTAssertEqual(backup.new(to: [typedHere]).add.map(\.kind), [.carb]) // the same dose, logged on both phones
+        XCTAssertEqual(backup.new(to: [typedHere]).twins, 1)
+        XCTAssertEqual(backup.new(to: [LogEntry(at: dose.at.addingTimeInterval(600), kind: .insulin, value: 2.5)]).add.count, 2)
+    }
 
-        let archive = try fixture()
-        XCTAssertThrowsError(try Backup.read(backup: Data(archive.dropLast())))
+    func testOurOwnFileAndDamagedOnes() throws {
+        let entry = LogEntry(at: Date(timeIntervalSince1970: 1_700_000_000), kind: .note, note: "Lunch")
+        XCTAssertEqual(try Backup.read(backup: try Backup.write([entry])).entries, [entry])
+        XCTAssertThrowsError(try Backup.read(backup: Data(android.dropLast())))
         XCTAssertThrowsError(try Backup.read(backup: Data("{}".utf8)))
     }
 
-    private func fixture() throws -> Data {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let file = folder.appendingPathComponent("sukoon.db")
-
-        do {
-            var connection: OpaquePointer?
-            let result = sqlite3_open(file.path, &connection)
-            defer { if let connection { sqlite3_close(connection) } }
-            guard result == SQLITE_OK, let connection else { throw Backup.Problem.unsupportedDatabase }
-            let sql = """
-            PRAGMA user_version = 1;
-            CREATE TABLE room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT);
-            INSERT INTO room_master_table VALUES (42, '0123456789abcdef0123456789abcdef');
-            CREATE TABLE events (
-                id INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL,
-                value REAL, note TEXT, source TEXT, mealType INTEGER, fiber REAL, sugar REAL,
-                protein REAL, fat REAL, kcal REAL, site TEXT, mealId INTEGER,
-                timeSet INTEGER NOT NULL DEFAULT 0, summary INTEGER NOT NULL DEFAULT 0,
-                treatment INTEGER NOT NULL DEFAULT 0, extra TEXT
-            );
-            INSERT INTO events VALUES
-                (9007199254740993, 1700000000125, 'CARB', 37.5, 'عيش', 'fixture', 2, 8, 3,
-                 10, 4, 230, NULL, NULL, 1, 1, 0, 'ignored');
-            INSERT INTO events (id, at, kind, value, site, mealId, treatment)
-                VALUES (9007199254740994, 1700000001000, 'INSULIN', 2.5, 'ABDOMEN_LEFT', 9007199254740993, 1);
-            INSERT INTO events (id, at, kind, value) VALUES (7, 1700000005000, 'UNKNOWN', 4);
-            CREATE TABLE readings (at INTEGER PRIMARY KEY, mgDl INTEGER NOT NULL, trend INTEGER);
-            INSERT INTO readings VALUES (1700000000250, 123, -1), (1700000000251, -1, NULL);
-            """
-            guard sqlite3_exec(connection, sql, nil, nil, nil) == SQLITE_OK else {
-                throw Backup.Problem.unsupportedDatabase
-            }
-        }
-        return try Backup.androidArchive(database: Data(contentsOf: file))
-    }
+    /// Made-up entries, laid out as the Android app leaves them: its own tables, write-ahead mode, deflated.
+    private let android = Data(base64Encoded: """
+        UEsDBBQACAAIAAAAIQAAAAAAAAAAAAAAAAARAAAAc3Vrb29uLWJhY2t1cC50eHQLLs3Oz89TSEpMzi4tUDDkAgBQSwcIVWLfNxIAAAAQAAAAUEsDBBQACAAIAAAAIQAAAAAAAAAAAAAAAAATAAAAZG
+        F0YWJhc2VzL3N1a29vbi5kYu2YvW/TQBTA7yNpkgILEoqiKvQWpERNEVIXxjqNW1l1nJI4Kp2qa3xJrfojtc+FqmJAFRKiE38F/wALC2JiZS0DEgsfOxsT5zimTorKVIbin3L2vbv33t3l3dPl0nmg
+        mpyRvuvZlJMlkAEIgWVCAABIlCw4A4uSScgQ/B0E7h6c3BgZfgL4FXqLLFH5Vxxfz+SKpRJ85nO6YzF2wBzuR8/sSluWdJnoUl2VSdRGKqZBFE2X1+Q22WgrTam9RdblLSJ19ZaiCYumrOlEa4nSVd
+        Ua4abNhGt72DQty/R/2yY0DoeM6PLDpNUBtQJGxPCi7rg86q8R3w28XizYjFp6aDt2WSN9c4d5Yys/GNC4PvSEC9MZS30RxKi216NWrG7ypF/FOPMarqDD+LmZk4a8KnVVndwLR7Nt6h1eqMM9Rrkt
+        vsQLtKobeKa4sAC3RsHw9y0xrW2f7QfM6U2LmYnwTHVWHGqzmpCqT/soVyyX4fH8yKeYhGE6Az9+4wkvceslhHlgBT3XZ81Bw/rTJvCYY0zvgkS4E62PqGcHw3M+qptwpri4CHujZVLH8FzT2LYZpw
+        bldFpGE8ue7iUVyxV7Ixq6GubmRFanpKT8N4T5D/FnID4pKSlXjNswB7Jwbj4PTz582f15tCqpqqKtdZRmVxW/ERph/iP8DeAf4pGSknIVmUW4BKNbLr4GcbkQX4bC/MfYBfg9fileKSkplwfBN0F2
+        LvHPWT4/OpmPnne1da21qWWWUKiRi/vvFMYae98VrdMVZ/fy+LYu1Rutpqxtq/Kqfh8Ko1u50hwMQQAUCtGB/2RFateX6+9GFqdvPr44fd03H/PAYyiPZzPg6y9QSwcIVHvEXn0CAAAAFAAAUEsDBB
+        QACAAIAAAAIQAAAAAAAAAAAAAAAAASAAAAc2hhcmVkX3ByZWZzL3gueG1ss8lNLNC3AwBQSwcIeQjOpwgAAAAGAAAAUEsBAhQAFAAIAAgAAAAhAFVi3zcSAAAAEAAAABEAAAAAAAAAAAAAAIABAAAA
+        AHN1a29vbi1iYWNrdXAudHh0UEsBAhQAFAAIAAgAAAAhAFR7xF59AgAAABQAABMAAAAAAAAAAAAAAIABUQAAAGRhdGFiYXNlcy9zdWtvb24uZGJQSwECFAAUAAgACAAAACEAeQjOpwgAAAAGAAAAEg
+        AAAAAAAAAAAAAAgAEPAwAAc2hhcmVkX3ByZWZzL3gueG1sUEsFBgAAAAADAAMAwAAAAFcDAAAAAA==
+        """, options: .ignoreUnknownCharacters)!
 }

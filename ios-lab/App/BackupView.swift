@@ -4,8 +4,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Exports personal data and adds entries from a backup after confirmation.
-/// Android's daily backup uses a file in a user-chosen document provider such as
-/// Google Drive or Dropbox. There is no A23 backup to list through Sukoon's Supabase REST API.
 struct BackupView: View {
     @EnvironmentObject private var app: AppModel
     @AppStorage("backupFilePreparedAt") private var lastFileAt = 0.0
@@ -13,7 +11,6 @@ struct BackupView: View {
     @State private var importing = false
     @State private var busy = false
     @State private var pending: Import?
-    @State private var template: Backup?
     @State private var backupFile: URL?
     @State private var csvFile: URL?
     @State private var message: String?
@@ -99,14 +96,9 @@ struct BackupView: View {
     }
 
     private var backupContents: String {
-        if template?.hasAndroidTemplate == true {
-            return t("This backup includes your readings and logbook in Android format.",
-                     "النسخة دي فيها قراياتك وسجلك بصيغة أندرويد.",
-                     "تتضمن هذه النسخة قراءاتك وسجلك بصيغة أندرويد.")
-        }
-        return t("Back up your logbook. To make an Android-format backup, first bring in a backup from your A23.",
-                 "احفظ نسخة من سجلك. عشان تعمل نسخة بصيغة أندرويد، دخّل الأول نسخة من الـ A23.",
-                 "احفظ نسخة من سجلك. لإنشاء نسخة بصيغة أندرويد، استورد أولًا نسخة من هاتف A23.")
+        t("Back up your logbook, or bring in one from your A23: its logbook comes over, not its readings or settings.",
+          "احفظ نسخة من سجلك، أو دخّل نسخة من الـ A23: السجل بييجي، مش القرايات ولا الإعدادات.",
+          "احفظ نسخة من سجلك، أو استورد نسخة من هاتف A23: يُنقل السجل، لا القراءات ولا الإعدادات.")
     }
 
     private var availability: String? {
@@ -142,15 +134,11 @@ struct BackupView: View {
     private func restoreSummary(_ backup: Backup) -> String {
         let count = backup.entries.count
         let skipped = backup.droppedRows
-        let readings = backup.readings.count
         let entries = t("Logbook entries: \(count).", "إدخالات السجل: \(count).", "إدخالات السجل: \(count).")
         let bad = skipped == 0 ? "" : " " + t("Unreadable rows skipped: \(skipped).",
                                                "سطور ما اتقرتش واتخطيناها: \(skipped).",
                                                "الصفوف المتعذّرة قراءتها التي جرى تجاوزها: \(skipped).")
-        let history = readings == 0 ? "" : " " + t("Readings in the file: \(readings). You can include them in a backup.",
-                                                    "القرايات في الملف: \(readings). ممكن تضمّها في نسخة احتياطية.",
-                                                    "القراءات في الملف: \(readings). يمكنك تضمينها في نسخة احتياطية.")
-        return entries + bad + history
+        return entries + bad
     }
 
     private func openFile(_ result: Result<URL, Error>) {
@@ -184,18 +172,14 @@ struct BackupView: View {
     private func restore(_ item: Import) {
         pending = nil
         guard available, app.me == item.owner else { return }
-        let existing = Set(app.mine.map(\.id))
-        let additions = item.backup.entries.filter { !existing.contains($0.id) }
+        let (additions, twins) = item.backup.new(to: app.mine)
         if !additions.isEmpty, !app.log(additions) {
             message = t("Couldn't restore your logbook.", "ما قدرناش نسترجع سجلك.", "تعذّرت استعادة سجلك.")
             return
         }
-        if item.backup.hasAndroidTemplate {
-            template = item.backup
-            backupFile = nil
-        }
         let count = additions.count
         message = t("Entries added: \(count).", "إدخالات اتضافت: \(count).", "الإدخالات المضافة: \(count).")
+            + (twins == 0 ? "" : " " + t("Left out, already logged here: \(twins).", "ما اتضافتش عشان متسجلة هنا: \(twins).", "لم تُضف لأنها مسجّلة هنا: \(twins)."))
     }
 
     private func prepare(csv: Bool) {
@@ -203,7 +187,6 @@ struct BackupView: View {
         let entries = app.mine
         let now = app.now
         let selected = days
-        let template = self.template
         let since = csv && selected > 0 ? now.addingTimeInterval(-Double(selected) * 86_400) : nil
         message = t("Preparing the file…", "بنجهّز الملف…", "جارٍ تجهيز الملف…")
         busy = true
@@ -211,11 +194,11 @@ struct BackupView: View {
         Task {
             defer { busy = false }
             do {
-                let readings = if csv || template != nil {
+                let readings = if csv {
                     try await BackupFiles.readings(owner: owner, since: since, through: now)
                 } else { [Reading]() }
                 let file = try await Task.detached(priority: .userInitiated) {
-                    try BackupFiles.write(csv: csv, entries: entries, readings: readings, since: since, template: template)
+                    try BackupFiles.write(csv: csv, entries: entries, readings: readings, since: since)
                 }.value
                 guard available, app.me == owner else { return }
                 guard app.mine == entries, !csv || days == selected else {
@@ -245,7 +228,6 @@ struct BackupView: View {
 
     private func resetFiles() {
         pending = nil
-        template = nil
         backupFile = nil
         csvFile = nil
         message = nil
@@ -297,19 +279,15 @@ private enum BackupFiles {
         }
     }
 
-    static func write(csv: Bool, entries: [LogEntry], readings: [Reading], since: Date?, template: Backup?) throws -> URL {
+    static func write(csv: Bool, entries: [LogEntry], readings: [Reading], since: Date?) throws -> URL {
         let data: Data
         let name: String
         if csv {
             let events = since.map { start in entries.filter { $0.at >= start } } ?? entries
             data = Data(CsvExport.build(readings: readings, events: events).utf8)
             name = "sukoon.csv"
-        } else if let template {
-            let byTime = Dictionary((template.readings + readings).map { ($0.at, $0) }, uniquingKeysWith: { _, current in current })
-            data = try Backup.writeAndroid(entries: entries, readings: byTime.values.sorted { $0.at < $1.at }, using: template)
-            name = "sukoon-backup.zip"
         } else {
-            data = try Backup.writeLogbook(entries)
+            data = try Backup.write(entries)
             name = "sukoon-logbook.json"
         }
 

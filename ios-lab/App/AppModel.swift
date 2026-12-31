@@ -335,14 +335,6 @@ final class AppModel: ObservableObject {
         return true
     }
 
-    /// Adds a backup's entries to this logbook. How many it held, or nil if it can't be used.
-    func restore(from file: URL) -> Int? {
-        let open = file.startAccessingSecurityScopedResource()
-        defer { if open { file.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: file), let old = try? Logbook.read(backup: data), change({ try $0.save(old) }) else { return nil }
-        return old.count
-    }
-
     /// Finger-pricks to draw on your own graph.
     var pricks: [LogEntry] { own ? entries.filter { $0.kind == .fingerstick } : [] }
 

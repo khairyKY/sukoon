@@ -39,6 +39,7 @@ for name, words in languages.items():
     (out / f"words-{name}.json").write_text(text, encoding="utf-8")
 
 shutil.copy(res.parent / "assets/dishes.json", out / "dishes.json")
+shutil.copy(res.parents[3] / "THIRD_PARTY_NOTICES.md", out / "Licences.txt")
 
 # Icons: Android's vector files as SVG, tinted where they are used.
 icons = out / "Icons.xcassets"
