@@ -68,16 +68,16 @@ struct AlarmsView: View {
                 Row(t("Sukoon's own sound", "صوت سكون", "صوت سكون الخاص"), t("Only while open", "وهو مفتوح بس", "وهو مفتوح فقط"))
                 Row(t("iPhone alarm", "منبّه الأيفون", "منبّه الآيفون"), t("Being tested", "لسه بيتجرّب", "قيد الاختبار"), sub: t("Would ring even if Sukoon is closed", "المفروض يرن حتى لو سكون مقفول", "يُفترض أن يرنّ حتى لو كان سكون مغلقًا"))
                 Row(t("Second alarm on the A23", "منبّه تاني على الـ A23", "منبّه ثانٍ على الـ A23"), t("Not yet", "لسه", "ليس بعد"))
-                Row(t("Volume", "الصوت", "مستوى الصوت"), volume < 0.5 ? t("Too low", "واطي", "منخفض جدًا") : t("OK", "تمام", "حسنًا"), color: volume < 0.5 ? Look.red : nil)
+                Row(t("Volume", "الصوت", "مستوى الصوت"), volume < 0.5 ? t("Too low", "واطي", "منخفض جدًا") : t("OK", "تمام", "جيد"), color: volume < 0.5 ? Look.red : nil)
             }
             Rows {
                 Row(t("Urgent low", "واطي جدًا", "هبوط خطير"), t("Always on", "شغّال دايمًا", "مفعّل دائمًا"), sub: t("Under 55", "تحت ٥٥"))
                 toggle(t("Low", "واطي", "هبوط"), t("Under 70", "تحت ٧٠"), $app.settings.lowEnabled)
                 toggle(t("Going low soon", "هينزل قريب", "انخفاض وشيك"), t("Within 20 minutes", "خلال ٢٠ دقيقة"), $app.settings.goingLowEnabled)
-                toggle(t("Falling fast", "بينزل بسرعة", "انخفاض سريع"), t("2 mg/dL a minute or more", "٢ في الدقيقة أو أكتر", "٢ mg/dL في الدقيقة أو أكثر"), $app.settings.fastFallEnabled)
+                toggle(t("Falling fast", "بينزل بسرعة", "انخفاض سريع"), t("2 mg/dL a minute or more", "٢ في الدقيقة أو أكتر", "٢ في الدقيقة أو أكثر"), $app.settings.fastFallEnabled)
                 toggle(t("No readings", "مفيش قرايات", "لا توجد قراءات"), t("Nothing for 20 minutes", "مفيش حاجة من ٢٠ دقيقة", "لا شيء منذ ٢٠ دقيقة"), $app.settings.signalLossEnabled)
                 toggle(t("High", "عالي", "ارتفاع"), t("Over 180", "فوق ١٨٠"), $app.settings.highEnabled)
-                toggle(t("Rising fast", "بيطلع بسرعة", "ارتفاع سريع"), t("2 mg/dL a minute or more", "٢ في الدقيقة أو أكتر", "٢ mg/dL في الدقيقة أو أكثر"), $app.settings.fastRiseEnabled)
+                toggle(t("Rising fast", "بيطلع بسرعة", "ارتفاع سريع"), t("2 mg/dL a minute or more", "٢ في الدقيقة أو أكتر", "٢ في الدقيقة أو أكثر"), $app.settings.fastRiseEnabled)
             }
             Rows {
                 Button {
