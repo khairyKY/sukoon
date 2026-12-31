@@ -1,18 +1,18 @@
-# The iPhone alarm lab: a test app with a fake sensor. Unsigned on purpose; SideStore signs it with a
-# free Apple ID. Not part of a release, and nothing private goes in it: anyone can download the build.
-name: iPhone alarm lab
+# The rules behind the iPhone app: decoding, login, alarms, the hand-over, and the fake sensor.
+# The app itself, with its test section, is built by iphone-ipa.yml.
+name: iPhone rules
 
 on:
   push:
     branches: ['feat/iphone-alarm-lab']
-    paths: ['ios-lab/**', '.github/workflows/ios-lab.yml']
+    paths: ['ios-lab/**', '.github/workflows/ios-lab.yml', 'tools/libre2_reference.py']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ios-lab-${{ github.ref }}
+  group: iphone-rules-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -30,42 +30,3 @@ jobs:
         run: python3 fake/test_sensor.py && python3 handover/test_handover.py
       - name: Check the decoding, login and alarm rules
         run: swift test
-
-  app:
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Make the Xcode project
-        run: |
-          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
-          xcodegen generate
-      - name: Build for the iPhone (unsigned)
-        run: |
-          xcodebuild -project SukoonLab.xcodeproj -scheme SukoonLab -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/device" CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} -quiet build
-          mkdir -p "$RUNNER_TEMP/ipa/Payload"
-          cp -R "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/SukoonLab.app" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/ios-lab/sukoon-lab.ipa" Payload)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sukoon-lab-ipa
-          path: ios-lab/sukoon-lab.ipa
-          retention-days: 30
-      - name: Open it on a simulator
-        run: |
-          xcodebuild -project SukoonLab.xcodeproj -scheme SukoonLab -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO -quiet build
-          phone="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r, ds in reversed(json.load(sys.stdin)["devices"].items()) if "iOS" in r for d in ds if "iPhone" in d["name"]))')"
-          xcrun simctl bootstatus "$phone" -b
-          xcrun simctl install "$phone" "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/SukoonLab.app"
-          xcrun simctl launch "$phone" com.sukoon.lab
-          sleep 8
-          xcrun simctl spawn "$phone" launchctl list | grep com.sukoon.lab
-          xcrun simctl io "$phone" screenshot lab.png
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: sukoon-lab-screen
-          path: ios-lab/lab.png
-          if-no-files-found: ignore

@@ -91,20 +91,8 @@ final class Lab: ObservableObject {
     }
 }
 
-final class AppDelegate: NSObject, UIApplicationDelegate {
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        _ = Lab.shared
-        return true
-    }
-}
-
-@main
-struct LabApp: App {
-    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
-    var body: some Scene { WindowGroup { LabView() } }
-}
-
 struct LabView: View {
+    let close: () -> Void
     @ObservedObject private var lab = Lab.shared
     @ObservedObject private var log = LabLog.shared
     @AppStorage(Alarms.Way.sound.rawValue) private var sound = true
@@ -140,7 +128,8 @@ struct LabView: View {
                     ForEach(Array(log.lines.enumerated()), id: \.offset) { Text($0.element).font(.caption.monospaced()) }
                 }
             }
-            .navigationTitle("Sukoon alarm lab")
+            .navigationTitle("For testing")
+            .toolbar { Button("Done", action: close) }
         }
     }
 }

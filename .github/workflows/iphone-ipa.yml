@@ -4,8 +4,8 @@ name: iPhone IPA
 
 on:
   push:
-    branches: ['feat/iphone-ipa']
-    paths: ['web/**', 'ios-app/**', '.github/workflows/iphone-ipa.yml']
+    branches: ['feat/iphone-ipa', 'feat/iphone-alarm-lab']
+    paths: ['web/**', 'ios-app/**', 'ios-lab/Core/**', 'ios-lab/App/**', '.github/workflows/iphone-ipa.yml']
   workflow_dispatch:
 
 permissions:
@@ -38,10 +38,11 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
           npx cap add ios
           bash setup.sh "$version"
+          python3 add_lab.py
       - name: Build for the iPhone (unsigned)
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/device" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build
+            -derivedDataPath "$RUNNER_TEMP/device" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} -quiet build
           mkdir -p "$RUNNER_TEMP/ipa/Payload" out
           cp -R "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/App.app" "$RUNNER_TEMP/ipa/Payload/"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/ios-app/out/sukoon-v$VERSION.ipa" Payload)

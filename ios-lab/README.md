@@ -1,6 +1,6 @@
-# iPhone alarm lab
+# iPhone test section
 
-A test app, not Sukoon. It answers one question: does an iPhone app signed with a free Apple ID make
+Part of the Sukoon iPhone app: hold its icon, then **For testing**. The alarm test answers one question: does an iPhone app signed with a free Apple ID make
 noise for every low, all night? The laptop plays a made-up sensor, so nobody has to go low.
 
 **Never rely on it.** The alarm test knows only the fake sensor, which has Bluetooth IDs of its own.
@@ -10,7 +10,7 @@ Android phone, a sensor in its last day, and a passed practice on the same versi
 | Part | What it is |
 |---|---|
 | `Core/` | Decoding, login and alarm rules, the same as the Android app's. `swift test` checks them |
-| `App/` | One plain screen, the Bluetooth link, three ways to make noise, a log |
+| `App/` | The plain test screens, the Bluetooth link, three ways to make noise, a log. `ios-app/add_lab.py` puts them in the app |
 | `handover/` | Shows the hand-over code on the laptop. `python handover/test_handover.py` checks it |
 | `fake/` | The fake sensor for Windows, and the scoring. `python fake/test_sensor.py` checks it |
 
