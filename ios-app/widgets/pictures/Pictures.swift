@@ -1,11 +1,12 @@
 import SwiftUI
 
 /// Only for the simulator: draws every widget at its iPhone 16 Plus size with made-up numbers, one page
-/// per launch (-page 0…), so Kai can judge them. Never part of the IPA.
+/// per launch (-page 0… -night YES), so Kai can judge them. Never part of the IPA.
 @main
 struct Pictures: App {
     private let page = UserDefaults.standard.integer(forKey: "page")
     private let words = Words(UserDefaults.standard.string(forKey: "lang") ?? "en")
+    private let night = UserDefaults.standard.bool(forKey: "night")
     private let now = Date()
 
     private func content(_ ending: Int, _ trend: Int, _ minutesAgo: Double = 2) -> Content {
@@ -41,7 +42,8 @@ struct Pictures: App {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(white: 0.55).ignoresSafeArea())
+            .background(Color(white: night ? 0.25 : 0.55).ignoresSafeArea())
+            .preferredColorScheme(night ? .dark : .light)
         }
     }
 

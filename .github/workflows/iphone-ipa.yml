@@ -54,6 +54,7 @@ jobs:
           cp -R "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/App.app" "$app"
           mkdir -p "$app/PlugIns"
           cp -R "$RUNNER_TEMP/device-widgets/Build/Products/Release-iphoneos/SukoonWidgets.appex" "$app/PlugIns/"
+          test -f "$app/PlugIns/SukoonWidgets.appex/ar.lproj/Localizable.strings"
           # No Apple account here: this only writes down the shared folder both ask for. SideStore reads it and signs for real.
           for f in "$app"/Frameworks/*; do if [ -e "$f" ]; then codesign -f -s - "$f"; fi; done
           for part in "$app/PlugIns/SukoonWidgets.appex" "$app"; do

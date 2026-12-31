@@ -143,7 +143,7 @@ struct Chart: View {
     var plain = false // Lock Screen: one colour
     var body: some View {
         Canvas { canvas, size in
-            let stroke = size.height / 60 + 1.5, margin = stroke * 2
+            let stroke = min(size.height / 60 + 1.5, 3.5), margin = stroke * 2
             let top = Double(max(200, (g.graph.map(\.value).max() ?? 0) + 20)), bottom = 40.0
             func y(_ v: Int) -> CGFloat { size.height - (min(max(Double(v), bottom), top) - bottom) / (top - bottom) * (size.height - margin * 2) - margin }
             func x(_ at: Date) -> CGFloat { size.width - margin - g.now.timeIntervalSince(at) / Double(Glucose.graphHours * 3600) * (size.width - margin * 2) }
@@ -179,6 +179,7 @@ struct Ring: View {
             }
         }
         .aspectRatio(1, contentMode: .fit)
+        .environment(\.layoutDirection, .leftToRight) // from the top, clockwise, in Arabic too
     }
 }
 
@@ -303,7 +304,7 @@ private struct HomeFace: View {
 
     // Ring: today's time in range around the number.
     private var ring: some View {
-        Ring(percent: g.inRangeToday, color: palette.line).overlay {
+        Ring(percent: g.inRangeToday, color: g.stale ? palette.muted.opacity(0.5) : palette.line).overlay {
             VStack(spacing: 1) {
                 Number(g: g, size: min(space.width, space.height) * 0.26, color: palette.number(g.level))
                 Age(at: g.latest.at, words: words).font(caption(10)).foregroundStyle(palette.muted).multilineTextAlignment(.center)
