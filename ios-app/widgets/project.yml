@@ -1,0 +1,39 @@
+# XcodeGen makes the Xcode project from this. The app itself comes from Capacitor; the workflow puts the
+# built extension into it. One extension only: a free Apple ID makes 10 app IDs a week.
+name: Widgets
+options:
+  deploymentTarget: { iOS: "17.0" }
+  developmentLanguage: en
+settings:
+  SWIFT_VERSION: "5.0"
+  MARKETING_VERSION: "1.0"
+  CURRENT_PROJECT_VERSION: "1"
+  TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  SukoonWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Model.swift, Faces.swift, Widgets.swift, Feed.swift, Sample.swift, ../sukoon-widget/ios/Store.swift, en.lproj, ar.lproj]
+    settings: { PRODUCT_BUNDLE_IDENTIFIER: com.sukoon.app.widgets }
+    info:
+      path: build/Widgets-Info.plist
+      properties:
+        CFBundleDisplayName: Sukoon
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, ar]
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+  Pictures:
+    type: application
+    platform: iOS
+    sources: [Model.swift, Faces.swift, Sample.swift, pictures]
+    settings: { PRODUCT_BUNDLE_IDENTIFIER: com.sukoon.widgetpictures }
+    info:
+      path: build/Pictures-Info.plist
+      properties:
+        UILaunchScreen: {}
+schemes:
+  SukoonWidgets:
+    build: { targets: { SukoonWidgets: all } }
+  Pictures:
+    build: { targets: { Pictures: all } }

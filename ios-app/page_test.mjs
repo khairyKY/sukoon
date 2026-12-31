@@ -6,8 +6,8 @@ import vm from 'node:vm';
 const html = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
 const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
 
-async function open({ app, own = [], follows = [], lang = 'en' }) {
-  const els = {}, asked = [];
+async function open({ app, own = [], follows = [], lang = 'en', link = 'L'.repeat(64) }) {
+  const els = {}, asked = [], widgets = [];
   const el = () => {
     const c = new Set(['hidden']);
     return { textContent: '', innerHTML: '', dataset: {}, style: {}, kids: [], setAttribute() {}, focus() {}, replaceChildren(...k) { this.kids = k; },
@@ -18,13 +18,15 @@ async function open({ app, own = [], follows = [], lang = 'en' }) {
   const answer = (p) => {
     if (p.includes('/readings?user_id=eq.me')) return p.includes('ts=gte') ? rows(own.filter(([m]) => m < 180)) : rows(own.slice(-1));
     if (p.includes('/readings?user_id=eq.mum')) return rows([[1, 120]]);
+    if (p.includes('/feed_tokens')) return link ? [{ token: link }] : [];
+    if (p.includes('/rpc/new_feed_token')) return 'N'.repeat(64);
     if (p.includes('/follows')) return follows.map((owner) => ({ owner }));
     if (p.includes('shared_alarms')) return follows.map((id) => ({ id, shared_alarms: [] }));
     if (p.includes('/profiles?id=eq.me')) return [{ display_name: 'Kai' }];
     if (p.includes('/profiles')) return follows.map((id) => ({ id, display_name: 'Mum' }));
     return [];
   };
-  const window = { matchMedia: () => ({ matches: false }), addEventListener() {}, ...(app ? { Capacitor: { isNativePlatform: () => true } } : {}) };
+  const window = { matchMedia: () => ({ matches: false }), addEventListener() {}, ...(app ? { Capacitor: { isNativePlatform: () => true, nativePromise: async (...a) => widgets.push(JSON.parse(JSON.stringify(a))) } } : {}) };
   vm.runInNewContext(script, {
     window, URL, URLSearchParams, Date, Math, JSON, console, setInterval() {}, history: {}, SUKOON: { url: 'https://db', key: 'k' },
     location: { search: '', href: app ? 'capacitor://localhost/' : 'https://x/sukoon/', pathname: '/' },
@@ -35,7 +37,7 @@ async function open({ app, own = [], follows = [], lang = 'en' }) {
   });
   await new Promise((r) => setTimeout(r, 30));
   const shown = (id) => !!els[id] && !els[id].classList.contains('hidden');
-  return { say: (id) => els[id]?.textContent, shown, kids: () => els.people.kids.map((k) => k.textContent), asked };
+  return { say: (id) => els[id]?.textContent, shown, kids: () => els.people.kids.map((k) => k.textContent), asked, widgets, tap: (id) => els[id].onclick() };
 }
 
 let p = await open({ app: true, own: [[6, 110], [1, 112]] });
@@ -54,4 +56,16 @@ p = await open({ app: true });
 assert.ok(p.shown('code'));
 p = await open({ app: false, own: [[1, 50]] }); // the public page is as it was
 assert.ok(p.shown('code') && p.shown('install')); assert.ok(!p.asked.some((u) => u.includes('user_id=eq.me')));
+assert.deepEqual(p.widgets, []);
+
+// the widgets get the read link and the language, and nothing of the sign-in
+p = await open({ app: true, own: [[1, 112]] });
+const shared = { feed: 'https://db/functions/v1/nightscout', token: 'L'.repeat(64), lang: 'en' };
+assert.deepEqual(p.widgets, [['SukoonWidget', 'share', shared]]); assert.ok(!p.asked.some((u) => u.includes('new_feed_token')), 'an existing link is kept');
+p.tap('lang'); await new Promise((r) => setTimeout(r, 10));
+assert.equal(p.widgets[1][2].lang, 'ar');
+p = await open({ app: true, own: [[1, 112]], link: null }); // never made one on the Android
+assert.equal(p.widgets[0][2].token, 'N'.repeat(64));
+p = await open({ app: true, follows: ['mum'] }); // no readings of your own: nothing to share
+assert.deepEqual(p.widgets, []);
 console.log('iPhone app page: all checks pass');
