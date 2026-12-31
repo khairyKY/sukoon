@@ -14,7 +14,7 @@ struct TrendsView: View {
         case 12: t("Last 12 hours", "آخر ١٢ ساعة")
         case 24: t("Last 24 hours", "آخر ٢٤ ساعة")
         case 168: t("Last 7 days", "آخر ٧ أيام")
-        default: t("Last 14 days", "آخر ١٤ يوم")
+        default: t("Last 14 days", "آخر ١٤ يوم", "آخر ١٤ يومًا")
         }
     }
 
@@ -22,22 +22,22 @@ struct TrendsView: View {
         let from = app.now.addingTimeInterval(Double(-hours * 3600))
         let part = shown == hours ? readings.filter { $0.at >= from } : []
         Page(title: t("Trends", "الاتجاهات")) {
-            if app.source.isMadeUp { Notice(t("Sample data. Not your glucose.", "بيانات تجريبية. دي مش قرايات سكرك."), fill: Look.sampleFill, ink: .white) }
+            if app.source.isMadeUp { Notice(t("Sample data. Not your glucose.", "بيانات تجريبية. دي مش قرايات سكرك.", "بيانات تجريبية. ليست قراءات سكرك."), fill: Look.sampleFill, ink: .white) }
             else if !app.own { Notice(app.person?.name ?? "") }
-            Chips(options: [(3, t("3 h", "٣ س")), (12, t("12 h", "١٢ س")), (24, t("24 h", "٢٤ س"))] + (app.source.isMadeUp ? [] : [(168, t("7 d", "٧ أيام")), (336, t("14 d", "١٤ يوم"))]), chosen: $hours)
-            Card(title: name, note: t("Touch and hold the line to read any moment.", "دوس مطوّل على الخط عشان تقرا أي لحظة.")) {
+            Chips(options: [(3, t("3 h", "٣ س")), (12, t("12 h", "١٢ س")), (24, t("24 h", "٢٤ س"))] + (app.source.isMadeUp ? [] : [(168, t("7 d", "٧ أيام")), (336, t("14 d", "١٤ يوم", "١٤ يومًا"))]), chosen: $hours)
+            Card(title: name, note: t("Touch and hold the line to read any moment.", "دوس مطوّل على الخط عشان تقرا أي لحظة.", "اضغط مطوّلًا على الخط لقراءة أي لحظة.")) {
                 ZStack {
                     GlucoseChart(readings: part, from: from, to: app.now, pricks: app.pricks, axes: true).opacity(shown == hours ? 1 : 0)
-                    if failed { Text(t("Can't reach Sukoon. Check the internet.", "مش قادر أوصل لسكون. اتأكد من النت.")).foregroundStyle(Look.sub) }
+                    if failed { Text(t("Can't reach Sukoon. Check the internet.", "مش قادر أوصل لسكون. اتأكد من النت.", "تعذّر الوصول إلى سكون. تحقّق من الإنترنت.")).foregroundStyle(Look.sub) }
                     else if shown != hours { ProgressView() }
                 }
                 .frame(height: 215)
             }
             if let sum = Summary(part) {
-                Card(title: t("Time in range", "الوقت في المدى")) {
+                Card(title: t("Time in range", "الوقت في المدى", "الوقت ضمن النطاق")) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(percent(sum.inRange)).font(.system(size: 40, weight: .semibold))
-                        Text(t("in range, 70 to 180", "في المدى، ٧٠ لـ ١٨٠")).foregroundStyle(Look.sub)
+                        Text(t("in range, 70 to 180", "في المدى، ٧٠ لـ ١٨٠", "ضمن النطاق، ٧٠ إلى ١٨٠")).foregroundStyle(Look.sub)
                     }
                     GeometryReader { g in
                         HStack(spacing: 2) {
@@ -48,9 +48,9 @@ struct TrendsView: View {
                     }
                     .frame(height: 16).clipShape(.capsule).padding(.vertical, 10).environment(\.layoutDirection, .leftToRight).accessibilityHidden(true)
                     HStack {
-                        Text(t("Low ", "واطي ") + percent(sum.low))
+                        Text(t("Low ", "واطي ", "منخفض ") + percent(sum.low))
                         Spacer()
-                        Text(t("High ", "عالي ") + percent(sum.high))
+                        Text(t("High ", "عالي ", "مرتفع ") + percent(sum.high))
                     }
                     .font(.subheadline).foregroundStyle(Look.sub).environment(\.layoutDirection, .leftToRight)
                 }
@@ -77,6 +77,6 @@ struct TrendsView: View {
     /// A number about half a week shouldn't pass for a whole one.
     private func coverage(_ part: [Reading]) -> String? {
         guard let first = part.first, app.now.timeIntervalSince(first.at) < Double(hours) * 3600 * 0.9 else { return nil }
-        return t("Readings here start \(first.at.formatted(.dateTime.day().month().locale(Locale(identifier: "en_GB")))), \(time(first.at)).", "القرايات هنا بتبدأ \(first.at.formatted(.dateTime.day().month().locale(Locale(identifier: "ar_EG"))))، \(time(first.at)).")
+        return t("Readings here start \(first.at.formatted(.dateTime.day().month().locale(Locale(identifier: "en_GB")))), \(time(first.at)).", "القرايات هنا بتبدأ \(first.at.formatted(.dateTime.day().month().locale(Locale(identifier: "ar_EG"))))، \(time(first.at)).", "تبدأ القراءات هنا \(first.at.formatted(.dateTime.day().month().locale(Locale(identifier: "ar_EG"))))، \(time(first.at)).")
     }
 }

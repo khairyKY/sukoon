@@ -69,14 +69,14 @@ struct Tabs: View {
     private var bar: some View {
         HStack(spacing: 12) {
             HStack(spacing: 0) {
-                button(.now, "drop", t("Now", "دلوقتي"))
+                button(.now, "drop", t("Now", "دلوقتي", "الآن"))
                 button(.logbook, "book.closed", t("Logbook", "السجل"))
                 button(.trends, "chart.line.uptrend.xyaxis", t("Trends", "الاتجاهات"))
                 button(.you, "person", t("You", "حسابي"))
             }
             .padding(4).glassEffect(.regular, in: .capsule)
             Button { adding = true } label: { Image(systemName: "plus").font(.title2.weight(.semibold)).foregroundStyle(.white).frame(width: 62, height: 62).background(Look.plusFill, in: .circle) }
-                .disabled(app.logbookBroken).accessibilityLabel(t("Add meal, insulin or finger-prick", "سجّل وجبة أو أنسولين أو قياس صباع"))
+                .disabled(app.logbookBroken).accessibilityLabel(t("Add meal, insulin or finger-prick", "سجّل وجبة أو أنسولين أو قياس صباع", "أضف وجبة أو أنسولين أو وخز إصبع"))
         }
         .buttonStyle(.plain).padding(.horizontal, 21).padding(.bottom, 4)
         .dynamicTypeSize(...DynamicTypeSize.xLarge) // the bar keeps its size, like Apple's own

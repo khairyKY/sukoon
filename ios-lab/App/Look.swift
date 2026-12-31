@@ -5,9 +5,37 @@ import UIKit
 
 // MARK: words
 
-var arabic: Bool { (UserDefaults.standard.string(forKey: "lang") ?? Locale.preferredLanguages.first ?? "en").hasPrefix("ar") }
-/// English and Egyptian Arabic side by side, so neither is forgotten.
-func t(_ english: String, _ egyptian: String) -> String { arabic ? egyptian : english }
+/// "en", "ar" (Egyptian) or "ar-001" (Standard Arabic). Until someone chooses, the phone's own.
+var language: String {
+    if let chosen = UserDefaults.standard.string(forKey: "lang"), !chosen.isEmpty { return chosen }
+    guard Locale.preferredLanguages.first?.hasPrefix("ar") == true else { return "en" }
+    return Locale.current.region?.identifier == "EG" ? "ar" : "ar-001"
+}
+var arabic: Bool { language != "en" }
+/// The languages side by side, so none is forgotten. Standard Arabic is left out where it reads the same.
+func t(_ english: String, _ egyptian: String, _ standard: String? = nil) -> String {
+    switch language {
+    case "en": english
+    case "ar-001": standard ?? egyptian
+    default: egyptian
+    }
+}
+let languages = [("en", "English"), ("ar", "عربي مصري"), ("ar-001", "العربية الفصحى")]
+
+struct LanguageMenu<Label: View>: View {
+    @AppStorage("lang") private var lang = ""
+    var changed: () -> Void = {}
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        Menu {
+            Picker(t("Language", "اللغة"), selection: Binding(get: { language }, set: { lang = $0; changed() })) {
+                ForEach(languages, id: \.0) { Text($0.1).tag($0.0) }
+            }
+            .pickerStyle(.inline)
+        } label: { label }
+    }
+}
 
 func amount(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...1)).grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) }
 
@@ -20,8 +48,8 @@ private let clock: DateFormatter = {
 func time(_ date: Date) -> String { clock.string(from: date) }
 func ago(_ date: Date, _ now: Date) -> String {
     let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
-    if minutes < 1 { return t("just now", "دلوقتي") }
-    return minutes < 120 ? t("\(minutes) min ago", "من \(minutes) دقيقة") : t("\(minutes / 60) h ago", "من \(minutes / 60) ساعة")
+    if minutes < 1 { return t("just now", "دلوقتي", "الآن") }
+    return minutes < 120 ? t("\(minutes) min ago", "من \(minutes) دقيقة", "منذ \(minutes) دقيقة") : t("\(minutes / 60) h ago", "من \(minutes / 60) ساعة", "منذ \(minutes / 60) ساعة")
 }
 
 enum Level {
@@ -32,17 +60,17 @@ enum Level {
 
     func words(_ trend: Int?) -> String {
         let level = switch self {
-        case .veryLow: t("Very low", "السكر واطي جدًا")
-        case .low: t("Low", "السكر واطي")
-        case .inRange: t("In range", "السكر في المعدل")
-        case .high: t("High", "السكر عالي")
+        case .veryLow: t("Very low", "السكر واطي جدًا", "منخفض جدًا")
+        case .low: t("Low", "السكر واطي", "منخفض")
+        case .inRange: t("In range", "السكر في المعدل", "ضمن النطاق")
+        case .high: t("High", "السكر عالي", "مرتفع")
         }
         let way: String? = switch trend {
-        case -2: t("falling fast", "بينزل بسرعة")
-        case -1: t("falling", "بينزل")
+        case -2: t("falling fast", "بينزل بسرعة", "ينخفض بسرعة")
+        case -1: t("falling", "بينزل", "ينخفض")
         case 0: t("steady", "ثابت")
-        case 1: t("rising", "بيطلع")
-        case 2: t("rising fast", "بيطلع بسرعة")
+        case 1: t("rising", "بيطلع", "يرتفع")
+        case 2: t("rising fast", "بيطلع بسرعة", "يرتفع بسرعة")
         default: nil
         }
         guard let way else { return level }
@@ -180,7 +208,7 @@ struct Notice: View {
     }
 }
 /// On every screen that could be mistaken for the real alarm.
-func a23Notice() -> Notice { Notice(t("Testing. Your A23 is still the real low alarm.", "ده لسه تجربة. الـ A23 هو اللي بينبّهك بجد لو السكر وطي.")) }
+func a23Notice() -> Notice { Notice(t("Testing. Your A23 is still the real low alarm.", "ده لسه تجربة. الـ A23 هو اللي بينبّهك بجد لو السكر وطي.", "ما زال هذا تجربة. الـ A23 هو منبّه الهبوط الفعلي.")) }
 
 struct BigButton: ButtonStyle {
     var fill: Color = Look.greenFill
@@ -270,9 +298,9 @@ struct GlucoseChart: View {
         .chartYAxis { if axes { AxisMarks(values: [70, 180]) { mark in AxisValueLabel { Text(verbatim: "\(mark.as(Int.self) ?? 0)") } } } }
         .chartXSelection(value: axes ? $touched : .constant(nil))
         .environment(\.layoutDirection, .leftToRight)
-        .overlay { if points.isEmpty { Text(t("No readings here", "مفيش قرايات هنا")).font(.subheadline).foregroundStyle(Look.sub) } }
+        .overlay { if points.isEmpty { Text(t("No readings here", "مفيش قرايات هنا", "لا توجد قراءات هنا")).font(.subheadline).foregroundStyle(Look.sub) } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(t("Glucose graph", "رسم السكر"))
+        .accessibilityLabel(t("Glucose graph", "رسم السكر", "رسم الغلوكوز"))
         .accessibilityValue(Summary(points).map { _ in "\(points.map(\.mgDl).min()!) – \(points.map(\.mgDl).max()!) mg/dL" } ?? "")
     }
 }

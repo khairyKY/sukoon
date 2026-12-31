@@ -21,6 +21,8 @@ for lang in en ar; do
   shot light $lang low now; shot light $lang urgent now
 done
 shot light en sample now; shot light en follow now; shot light en old now; shot light en calm empty; shot light en calm change
+for screen in now add logbook you alarms people signin; do shot light ar-001 calm $screen; done
+shot light ar-001 low now; shot light ar-001 urgent now
 xcrun simctl ui "$udid" appearance dark
 for screen in now add logbook trends you alarms; do shot dark en calm $screen; done
 shot dark en low now; shot dark ar low now

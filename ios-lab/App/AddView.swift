@@ -46,36 +46,36 @@ struct AddView: View {
         VStack(spacing: 14) {
             HStack {
                 Button { dismiss() } label: { Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44).background(Look.card, in: .circle) }
-                    .accessibilityLabel(t("Close", "اقفل"))
+                    .accessibilityLabel(t("Close", "اقفل", "إغلاق"))
                 Spacer()
-                Text(old == nil ? t("Add", "ضيف") : t("Change", "عدّل")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(old == nil ? t("Add", "ضيف", "إضافة") : t("Change", "عدّل", "تعديل")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if timeChosen {
                     DatePicker("", selection: $at, in: min(old?.at ?? .distantFuture, Date().addingTimeInterval(-7 * 86_400))...max(old?.at ?? .distantPast, Date())).labelsHidden()
                 } else {
-                    Button(t("Now", "دلوقتي")) { at = Date(); timeChosen = true }.font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 44).background(Look.card, in: .capsule)
-                        .accessibilityHint(t("Choose another time", "اختار وقت تاني"))
+                    Button(t("Now", "دلوقتي", "الآن")) { at = Date(); timeChosen = true }.font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 44).background(Look.card, in: .capsule)
+                        .accessibilityHint(t("Choose another time", "اختار وقت تاني", "اختيار وقت آخر"))
                 }
             }
             .buttonStyle(.plain)
-            if old == nil { Chips(options: [(What.meal, t("Meal", "وجبة")), (.insulin, t("Insulin", "أنسولين")), (.prick, t("Finger-prick", "قياس صباع")), (.workout, t("Workout", "تمرين"))], chosen: $what) }
-            if app.source.isMadeUp { Notice(t("Sample data. This goes in the sample logbook.", "بيانات تجريبية. ده هيتسجّل في السجل التجريبي."), fill: Look.sampleFill, ink: .white) }
+            if old == nil { Chips(options: [(What.meal, t("Meal", "وجبة")), (.insulin, t("Insulin", "أنسولين", "الأنسولين")), (.prick, t("Finger-prick", "قياس صباع", "وخز الإصبع")), (.workout, t("Workout", "تمرين"))], chosen: $what) }
+            if app.source.isMadeUp { Notice(t("Sample data. This goes in the sample logbook.", "بيانات تجريبية. ده هيتسجّل في السجل التجريبي.", "بيانات تجريبية. سيُسجَّل هذا في السجل التجريبي."), fill: Look.sampleFill, ink: .white) }
             else if what == .meal || what == .insulin, app.insulinWorking >= 0.05, let newest = app.entries.last(where: { $0.kind == .insulin && $0.at <= app.now }) {
-                Notice(t("\(amount(app.insulinWorking)) u still working. The last was at \(time(newest.at)), logged here.", "لسه فيه \(amount(app.insulinWorking)) وحدة شغّالة. آخر جرعة الساعة \(time(newest.at))، متسجّلة هنا."), fill: Look.notice, ink: Look.noticeInk)
+                Notice(t("\(amount(app.insulinWorking)) u still working. The last was at \(time(newest.at)), logged here.", "لسه فيه \(amount(app.insulinWorking)) وحدة شغّالة. آخر جرعة الساعة \(time(newest.at))، متسجّلة هنا.", "ما زالت \(amount(app.insulinWorking)) وحدة تعمل. آخر جرعة الساعة \(time(newest.at))، مسجّلة هنا."), fill: Look.notice, ink: Look.noticeInk)
             }
             HStack(spacing: 10) {
                 switch what {
                 case .meal:
-                    box(t("Carbs", "كارب"), first, t("g", "جم"), .first)
+                    box(t("Carbs", "كارب", "الكربوهيدرات"), first, t("g", "جم", "غ"), .first)
                     if old == nil { box(t("Rapid insulin", "أنسولين سريع"), second, t("u", "وحدة"), .second) }
                 case .insulin: box(longActing ? t("Long-acting", "طويل المفعول") : t("Rapid insulin", "أنسولين سريع"), first, t("u", "وحدة"), .first)
-                case .prick: box(t("Meter", "الجهاز"), first, "mg/dL", .first)
+                case .prick: box(t("Meter", "الجهاز", "جهاز القياس"), first, "mg/dL", .first)
                 case .workout: box(t("Workout", "تمرين"), first, t("min", "دقيقة"), .first)
                 }
             }
             if what == .meal, !second.isEmpty {
-                Text(t("When did you take the insulin?", "خدت الأنسولين إمتى؟")).font(.subheadline.weight(.semibold)).foregroundStyle(Look.sub).frame(maxWidth: .infinity, alignment: .leading)
-                Chips(options: [(0, t("With it", "معاها")), (10, t("10 min before", "قبلها بـ١٠ دقايق")), (20, t("20 min before", "قبلها بـ٢٠ دقيقة"))], chosen: $before)
+                Text(t("When did you take the insulin?", "خدت الأنسولين إمتى؟", "متى أخذت الأنسولين؟")).font(.subheadline.weight(.semibold)).foregroundStyle(Look.sub).frame(maxWidth: .infinity, alignment: .leading)
+                Chips(options: [(0, t("With it", "معاها", "معها")), (10, t("10 min before", "قبلها بـ١٠ دقايق", "قبلها بـ١٠ دقائق")), (20, t("20 min before", "قبلها بـ٢٠ دقيقة", "قبلها بـ٢٠ دقيقة"))], chosen: $before)
             }
             if what == .insulin { Chips(options: [(false, t("Rapid", "سريع")), (true, t("Long-acting", "طويل المفعول"))], chosen: $longActing) }
             Spacer(minLength: 0)
@@ -84,13 +84,13 @@ struct AddView: View {
         }
         .padding(16).foregroundStyle(Look.ink).background(Look.paper)
         .onChange(of: what) { first = ""; second = ""; field = .first; before = 0; longActing = false }
-        .alert(t("Is \(amount(units)) u right?", "\(amount(units)) وحدة صح؟"), isPresented: $sure) {
-            Button(t("Yes, save it", "أيوه، احفظ"), action: save)
+        .alert(t("Is \(amount(units)) u right?", "\(amount(units)) وحدة صح؟", "هل \(amount(units)) وحدة صحيحة؟"), isPresented: $sure) {
+            Button(t("Yes, save it", "أيوه، احفظ", "نعم، احفظ"), action: save)
             Button(t("Change it", "عدّلها"), role: .cancel) {}
         }
-        .alert(t("It wasn't saved", "متحفظش"), isPresented: $failed) { Button(t("OK", "تمام")) {} } message: { Text(t("Nothing was added to the logbook. Try again.", "مفيش حاجة اتضافت للسجل. جرّب تاني.")) }
-        .alert(t("Saved. You're under 70.", "اتحفظ. إنت تحت ٧٠."), isPresented: $lowPrick) { Button(t("OK", "تمام")) { dismiss() } } message: {
-            Text(t("Have 15 g of fast carbs now, then check again in 15 minutes.", "خد ١٥ جرام سكريات سريعة دلوقتي، وافحص تاني بعد ١٥ دقيقة."))
+        .alert(t("It wasn't saved", "متحفظش", "لم يُحفظ"), isPresented: $failed) { Button(t("OK", "تمام", "حسنًا")) {} } message: { Text(t("Nothing was added to the logbook. Try again.", "مفيش حاجة اتضافت للسجل. جرّب تاني.", "لم يُضف شيء إلى السجل. حاول مجددًا.")) }
+        .alert(t("Saved. You're under 70.", "اتحفظ. إنت تحت ٧٠.", "حُفظ. سكرك تحت ٧٠."), isPresented: $lowPrick) { Button(t("OK", "تمام", "حسنًا")) { dismiss() } } message: {
+            Text(t("Have 15 g of fast carbs now, then check again in 15 minutes.", "خد ١٥ جرام سكريات سريعة دلوقتي، وافحص تاني بعد ١٥ دقيقة.", "تناول ١٥ غرامًا من السكريات السريعة الآن، ثم افحص مجددًا بعد ١٥ دقيقة."))
         }
     }
 
@@ -116,7 +116,7 @@ struct AddView: View {
                     Group { if key == "⌫" { Image(systemName: "delete.left") } else { Text(key) } }
                         .font(.title2.weight(.medium)).frame(maxWidth: .infinity, minHeight: 54).background(Look.card, in: .rect(cornerRadius: 16))
                 }
-                .accessibilityLabel(key == "⌫" ? t("Delete", "امسح") : key)
+                .accessibilityLabel(key == "⌫" ? t("Delete", "امسح", "حذف") : key)
             }
         }
         .buttonStyle(.plain).environment(\.layoutDirection, .leftToRight)
@@ -154,7 +154,7 @@ struct AddView: View {
         let parts = entries.map { e in
             let v = amount(max(e.value ?? 0, 0))
             return switch e.kind {
-            case .carb: t("\(v) g", "\(v) جم")
+            case .carb: t("\(v) g", "\(v) جم", "\(v) غ")
             case .insulin, .basal: t("\(v) u", "\(v) وحدة")
             case .activity: t("\(v) min", "\(v) دقيقة")
             default: v
