@@ -269,7 +269,20 @@ async function fresh() {
   try { keep(await call('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: session.refresh_token }, auth: false })); }
   catch (e) { signOut(); throw e; }
 }
-function signOut() { session = null; localStorage.removeItem('session'); show('auth'); }
+function signOut() { session = null; localStorage.removeItem('session'); widgets('forget'); show('auth'); }
+
+// ------------------------------------------------------------------ the iPhone app's widgets (ios-app/sukoon-widget)
+function widgets(method, data) { if (APP) return Promise.resolve().then(() => window.Capacitor.nativePromise('SukoonWidget', method, data)).catch(() => {}); }
+// They read your own readings through your private Widget link, never the sign-in. Also redraws them.
+async function shareWithWidgets() {
+  if (!APP || !session || !people.some((p) => p.own)) return;
+  const user = session.user;
+  try {
+    const rows = await call('/rest/v1/feed_tokens?select=token');
+    const token = rows.length ? rows[0].token : await call('/rest/v1/rpc/new_feed_token', { method: 'POST', body: {} });
+    if (session && session.user === user) await widgets('share', { feed: SUKOON.url + '/functions/v1/nightscout', token, lang });
+  } catch (e) { /* offline: the widgets keep what they have, and its age */ }
+}
 
 // ------------------------------------------------------------------ screens
 let authMode = 'signin';
@@ -324,7 +337,7 @@ $('forgot').onclick = async () => {
 };
 $('codeBack').onclick = () => (people.length ? show('home') : null);
 $('addPerson').onclick = () => show('code');
-$('lang').onclick = () => { lang = lang === 'ar' ? 'en' : 'ar'; localStorage.setItem('lang', lang); applyLanguage(); };
+$('lang').onclick = () => { lang = lang === 'ar' ? 'en' : 'ar'; localStorage.setItem('lang', lang); applyLanguage(); shareWithWidgets(); };
 document.querySelectorAll('[data-act="signout"]').forEach((b) => (b.onclick = signOut));
 document.querySelectorAll('[data-act="delete"]').forEach((b) => (b.onclick = async () => {
   if (!session || !confirm(t('deleteConfirm'))) return;
@@ -398,6 +411,7 @@ async function start() {
   if (!people.length) { show('code'); return; }
   show('home');
   await refresh();
+  shareWithWidgets();
 }
 async function refresh() {
   if (DEMO || !session || !people.length) return;
@@ -542,7 +556,7 @@ function demoReadings() {
 // ------------------------------------------------------------------ go
 setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60000);
 setInterval(() => { if (current) render(); }, 30000); // minutes-ago and the stale grey-out move on between readings
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refresh(); shareWithWidgets(); } });
 if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
 applyLanguage();
 

@@ -19,6 +19,10 @@ jobs:
   ipa:
     runs-on: macos-26 # Capacitor 8 needs Xcode 26
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [iphone, simulator, pictures] # side by side: each builds on its own
     defaults:
       run:
         working-directory: ios-app
@@ -32,6 +36,9 @@ jobs:
           cache-dependency-path: ios-app/package-lock.json
       - run: npm ci
       - run: node page_test.mjs
+      - name: Check what the widgets may claim
+        working-directory: ios-app/widgets
+        run: swiftc ../sukoon-widget/ios/Store.swift Model.swift check/main.swift -o check.out && ./check.out
       - name: Generate the iPhone project
         run: |
           version="$(sed -nE 's/.*versionName = "([0-9.]+)".*/\1/p' ../app/build.gradle.kts | head -1)"
@@ -39,26 +46,54 @@ jobs:
           npx cap add ios
           bash setup.sh "$version"
           python3 add_lab.py
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          (cd widgets && xcodegen generate)
       - name: Build for the iPhone (unsigned)
+        if: matrix.part == 'iphone'
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/device" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} -quiet build
+          xcodebuild -project widgets/Widgets.xcodeproj -scheme SukoonWidgets -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/device-widgets" CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION=${{ github.run_number }} -quiet build
           mkdir -p "$RUNNER_TEMP/ipa/Payload" out
-          cp -R "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/App.app" "$RUNNER_TEMP/ipa/Payload/"
+          app="$RUNNER_TEMP/ipa/Payload/App.app"
+          cp -R "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/App.app" "$app"
+          mkdir -p "$app/PlugIns"
+          cp -R "$RUNNER_TEMP/device-widgets/Build/Products/Release-iphoneos/SukoonWidgets.appex" "$app/PlugIns/"
+          # No Apple account here: this only writes down the shared folder both ask for. SideStore reads it and signs for real.
+          for f in "$app"/Frameworks/*; do if [ -e "$f" ]; then codesign -f -s - "$f"; fi; done
+          for part in "$app/PlugIns/SukoonWidgets.appex" "$app"; do
+            codesign -f -s - --entitlements widgets/group.entitlements "$part"
+            codesign -d --entitlements - --xml "$part" 2> /dev/null | grep -q group.com.sukoon.app
+          done
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/ios-app/out/sukoon-v$VERSION.ipa" Payload)
       - uses: actions/upload-artifact@v4
+        if: matrix.part == 'iphone'
         with:
           name: sukoon-ipa
           path: ios-app/out/*.ipa
           retention-days: 30
       - name: Open it on an iPhone simulator
+        if: matrix.part == 'simulator'
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO -quiet build
-          bash smoke.sh "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/App.app"
+          xcodebuild -project widgets/Widgets.xcodeproj -scheme SukoonWidgets -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/sim-widgets" CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" -quiet build
+          app="$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/App.app"
+          mkdir -p "$app/PlugIns"
+          cp -R "$RUNNER_TEMP/sim-widgets/Build/Products/Debug-iphonesimulator/SukoonWidgets.appex" "$app/PlugIns/"
+          bash smoke.sh "$app"
+      - name: Picture every widget
+        if: matrix.part == 'pictures'
+        working-directory: ios-app/widgets
+        run: |
+          xcodebuild -project Widgets.xcodeproj -scheme Pictures -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/pictures" CODE_SIGNING_ALLOWED=NO -quiet build
+          bash shoot.sh "$RUNNER_TEMP/pictures/Build/Products/Debug-iphonesimulator/Pictures.app"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.part != 'iphone'
         with:
-          name: iphone-smoke
+          name: iphone-smoke-${{ matrix.part }}
           path: ios-app/shots
           if-no-files-found: ignore

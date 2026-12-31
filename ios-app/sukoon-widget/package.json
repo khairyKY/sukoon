@@ -1,0 +1,7 @@
+{
+  "name": "sukoon-widget",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hands the widgets their private read link, through the shared App Group",
+  "capacitor": { "ios": { "src": "ios" } }
+}
