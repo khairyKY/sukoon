@@ -3,17 +3,17 @@ import XCTest
 
 final class HistoryTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-    private func every(_ minutes: Double = 1, _ values: [Int]) -> [Reading] {
+    private func every(_ minutes: Double, _ values: [Int]) -> [Reading] {
         values.enumerated().map { Reading(at: t0.addingTimeInterval(Double($0.offset) * minutes * 60), mgDl: $0.element) }
     }
 
     func testAShortLowAndAShortHighSurviveThinning() {
         var values = Array(repeating: 120, count: 20_000)
         values[7_000] = 52; values[15_000] = 301
-        let thin = History.thinned(every(values), to: 300)
+        let thin = History.thinned(every(1, values), to: 300)
         XCTAssertLessThanOrEqual(thin.count, 302)
         XCTAssertTrue(thin.contains { $0.mgDl == 52 } && thin.contains { $0.mgDl == 301 })
-        XCTAssertEqual(thin.last, every(values).last)
+        XCTAssertEqual(thin.last, every(1, values).last)
         XCTAssertEqual(thin, thin.sorted { $0.at < $1.at })
     }
 
@@ -54,5 +54,20 @@ final class HistoryTests: XCTestCase {
     func testCloudRowsCarryTheArrow() throws {
         let rows = try CloudFeed.parse(Data(#"[{"ts":"2026-12-31T10:00:00+00:00","mg_dl":90,"trend":-1},{"ts":"2026-12-31T10:01:00.123456+00:00","mg_dl":89,"trend":9}]"#.utf8))
         XCTAssertEqual(rows.map(\.trend), [-1, Reading.fingerPrick])
+    }
+
+    func testAMealAndItsInsulinAreSavedTogetherOrNotAtAll() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).json")
+        var book = try Logbook(file: file)
+        XCTAssertThrowsError(try book.save([LogEntry(at: t0, kind: .carb, value: 45), LogEntry(at: t0, kind: .insulin, value: 450)]))
+        XCTAssertTrue(try Logbook(file: file).entries.isEmpty)
+        try book.save([LogEntry(at: t0, kind: .carb, value: 45), LogEntry(at: t0, kind: .insulin, value: 4.5)])
+        XCTAssertEqual(try Logbook(file: file).entries.count, 2)
+    }
+
+    func testEachAccountHasItsOwnLogbook() {
+        XCTAssertNil(Source.cloud.logbookName(user: nil))
+        XCTAssertNotEqual(Source.cloud.logbookName(user: UUID()), Source.cloud.logbookName(user: UUID()))
+        XCTAssertNotEqual(Source.cloud.logbookName(user: UUID()), Source.sample.logbookName(user: UUID()))
     }
 }

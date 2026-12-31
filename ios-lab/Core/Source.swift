@@ -10,7 +10,8 @@ public enum Source: String, Codable, CaseIterable, Sendable {
     public var isMadeUp: Bool { self == .sample || self == .fakeSensor }
     /// Followers get what this phone's own sensor measured, and nothing else.
     public var uploads: Bool { self == .sensor }
-    public var logbookName: String { isMadeUp ? "logbook-sample.json" : "logbook.json" }
+    /// Each account has its own: someone else signing in never sees your doses as theirs. Nil when nobody is signed in.
+    public func logbookName(user: UUID?) -> String? { isMadeUp ? "logbook-sample.json" : user.map { "logbook-\($0.uuidString.lowercased()).json" } }
 }
 
 /// The readings on screen together with where they came from, so neither is ever used without the other.

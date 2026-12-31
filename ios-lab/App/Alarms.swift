@@ -40,7 +40,16 @@ final class Alarms {
     // MARK: now
 
     /// The app's own sound, while it is open. No notification and no AlarmKit: those are only tested in the lab so far.
-    func ring(_ type: AlarmType) { play(type) }
+    /// False if it couldn't start, so it is tried again instead of counting as heard.
+    func ring(_ type: AlarmType) -> Bool { play(type) }
+
+    /// Four seconds of the same sound, at the lowest rank: a real alarm takes over at once, and is never cut off by the end of the test.
+    func test() async {
+        guard playing == nil, play(.high) else { return }
+        let mine = player
+        try? await Task.sleep(for: .seconds(4))
+        if player === mine { stopSound() }
+    }
 
     func sound(_ alert: SukoonCore.Alert) {
         let title = "TEST: \(alert.type.rawValue), \(alert.mgDl)"
@@ -51,8 +60,9 @@ final class Alarms {
         if Way.alarmKit.on, alert.type.loud { book("now", title: title, at: Date().addingTimeInterval(5)) }
     }
 
-    private func play(_ type: AlarmType) {
-        if let playing, playing.soundRank > type.soundRank { log?.add("sound waited", ["alarm": type.rawValue]); return }
+    @discardableResult
+    private func play(_ type: AlarmType) -> Bool {
+        if let playing, playing.soundRank > type.soundRank { log?.add("sound waited", ["alarm": type.rawValue]); return true }
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.playback, options: [.mixWithOthers, .duckOthers])
@@ -74,8 +84,10 @@ final class Alarms {
                     "route": session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: ","),
                 ])
             }
+            return started
         } catch {
             log?.add("sound failed", ["alarm": type.rawValue, "why": (error as NSError).description])
+            return false
         }
     }
 

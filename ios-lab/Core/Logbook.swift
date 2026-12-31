@@ -54,9 +54,12 @@ public struct Logbook: Sendable {
     }
 
     /// Adds an entry, or replaces the one with the same id.
-    public mutating func save(_ entry: LogEntry) throws {
-        guard entry.isValid else { throw Problem.notValid }
-        try write(entries.filter { $0.id != entry.id } + [entry])
+    public mutating func save(_ entry: LogEntry) throws { try save([entry]) }
+
+    /// All of them or none, in one write: a meal is never kept without the insulin typed with it.
+    public mutating func save(_ new: [LogEntry]) throws {
+        guard !new.isEmpty, new.allSatisfy(\.isValid) else { throw Problem.notValid }
+        try write(entries.filter { old in !new.contains { $0.id == old.id } } + new)
     }
 
     public mutating func delete(_ id: UUID) throws { try write(entries.filter { $0.id != id }) }

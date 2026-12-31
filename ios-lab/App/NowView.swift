@@ -83,7 +83,7 @@ struct NowView: View {
             Text(level == .veryLow ? t("Call them now", "اتصل دلوقتي") : t("They're low", "السكر عندهم واطي")).font(.title3.weight(.semibold)).padding(.bottom, 12)
             if answered == true { Text(t("Sent to \(app.person?.name ?? "")", "اتبعت لـ\(app.person?.name ?? "")")) }
             else {
-                Button(t("I'm on it", "هتصرّف")) { Task { answered = await app.answerOnIt(urgent: level == .veryLow) } }.buttonStyle(BigButton(fill: Look.redFill))
+                Button(t("I'm on it", "هتصرّف")) { let id = app.person?.id; Task { let sent = await app.answerOnIt(urgent: level == .veryLow); if app.person?.id == id { answered = sent } } }.buttonStyle(BigButton(fill: Look.redFill))
                 if answered == false { Text(t("Couldn't send it. Check your internet, or call.", "مبعتش. شوف النت عندك، أو اتصل.")).font(.subheadline).foregroundStyle(Look.red).padding(.top, 8) }
             }
         }

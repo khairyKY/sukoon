@@ -51,23 +51,27 @@ final class AppModel: ObservableObject {
         await reload()
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(60))
-            if !Task.isCancelled { await refresh() }
+            if Task.isCancelled { return }
+            if person == nil { await reload() } else { await refresh() }
         }
     }
 
     func reload() async {
-        me = await Cloud.shared.user
-        signedIn = me != nil
-        guard me != nil, source == .cloud else { return }
+        let user = await Cloud.shared.user
+        if user != me { me = user; openLogbook() }
+        signedIn = user != nil
+        guard user != nil, source == .cloud else { return }
         do {
-            people = try await Cloud.shared.people()
+            let found = try await Cloud.shared.people()
+            guard user == me, source == .cloud else { return } // signed out or switched meanwhile
+            people = found
             let chosen = defaults.string(forKey: "person").flatMap(UUID.init)
             let next = people.first { $0.id == chosen } ?? people.first
             if next?.id != person?.id { clearReadings() }
             person = next
             offline = false
             await refresh(all: true)
-        } catch { failed(error) }
+        } catch { if user == me { failed(error) } }
         loaded = true
     }
 
@@ -77,16 +81,15 @@ final class AppModel: ObservableObject {
         // Three hours back each time: the Android sends what it caught up on after a gap.
         let since = all ? day : max(day, feed.readings.last?.at.addingTimeInterval(-3 * 3600) ?? day)
         do {
-            async let answers = Cloud.shared.onIt(person.id)
             let new = try await Cloud.shared.readings(person.id, since: since)
-            let said = await answers
             guard self.person?.id == person.id, source == .cloud else { return } // switched meanwhile
             let merged = Dictionary((feed.readings + new).map { ($0.at, $0) }, uniquingKeysWith: { $1 }).values.filter { $0.at >= day }
             feed = Feed(source: .cloud, readings: Array(merged))
-            onIt = said
             offline = false
-        } catch { failed(error) }
-        tick()
+        } catch { if self.person?.id == person.id { failed(error) } }
+        tick() // the alarm first: nothing below may hold it up
+        let said = await Cloud.shared.onIt(person.id)
+        if self.person?.id == person.id { onIt = said }
     }
 
     private func failed(_ error: Error) {
@@ -144,6 +147,7 @@ final class AppModel: ObservableObject {
         people = []
         person = nil
         me = nil
+        openLogbook()
         history = [:]
         loaded = false
         signedIn = false
@@ -172,13 +176,16 @@ final class AppModel: ObservableObject {
         if source == .sample, now.timeIntervalSince(feed.readings.last?.at ?? .distantPast) >= 60 { feed = SampleData.day(endingAt: now) }
         // Made-up readings never sound, and a closed app can't.
         guard !source.isMadeUp, UIApplication.shared.applicationState == .active else { return }
-        let recent = feed.readings.suffix(60).filter { now.timeIntervalSince($0.at) <= 30 * 60 || $0 == feed.readings.last }
+        // A time ahead of this phone's clock proves nothing, so it can't raise or end an alarm.
+        let past = feed.readings.suffix(120).filter { now.timeIntervalSince($0.at) >= -120 }
+        let recent = past.filter { now.timeIntervalSince($0.at) <= 30 * 60 || $0 == past.last }
+        let before = alarmState
         let result = AlarmEngine.evaluate(Array(recent), now: now, settings: rules, state: alarmState)
         alarmState = result.state
         if !result.cleared.isEmpty { alarms.silence() }
-        if alarmState.activeSince[.urgentLow] == nil { urgentOnScreen = false }
+        if alarmState.activeSince[.urgentLow] == nil || !feed.isFresh(now: now) { urgentOnScreen = false } // an old number is nothing to act on
         if let worst = result.fire.max(by: { $0.type.soundRank < $1.type.soundRank }) {
-            alarms.ring(worst.type)
+            if !alarms.ring(worst.type) { result.fire.forEach { alarmState.lastAlertAt[$0.type] = before.lastAlertAt[$0.type] } } // no sound: again in 15 seconds
             if worst.type.loud { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
             if worst.type == .urgentLow, own { urgentOnScreen = true }
         }
@@ -200,7 +207,7 @@ final class AppModel: ObservableObject {
     func answerOnIt(urgent: Bool) async -> Bool {
         guard let person else { return false }
         do { try await Cloud.shared.sayOnIt(person.id, urgent: urgent) } catch { return false }
-        alarms.silence()
+        if self.person?.id == person.id { alarms.silence() }
         return true
     }
 
@@ -209,30 +216,21 @@ final class AppModel: ObservableObject {
     private func openLogbook() {
         let folder = URL.applicationSupportDirectory
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        logbook = try? Logbook(file: folder.appending(path: source.logbookName))
-        logbookBroken = logbook == nil
+        let name = source.logbookName(user: me)
+        logbook = name.flatMap { try? Logbook(file: folder.appending(path: $0)) }
+        logbookBroken = name != nil && logbook == nil
         entries = logbook?.entries ?? []
     }
 
-    var logbookFile: URL? { logbookBroken || entries.isEmpty ? nil : URL.applicationSupportDirectory.appending(path: source.logbookName) }
+    var logbookFile: URL? { entries.isEmpty ? nil : source.logbookName(user: me).map { URL.applicationSupportDirectory.appending(path: $0) } }
 
-    /// All of them or none: a meal is never saved without the insulin typed with it.
-    func log(_ new: [LogEntry]) -> Bool {
-        guard new.allSatisfy(\.isValid), logbook != nil else { return false }
-        for (i, entry) in new.enumerated() {
-            do { try logbook!.save(entry) } catch {
-                new.prefix(i).forEach { try? logbook!.delete($0.id) }
-                entries = logbook!.entries
-                return false
-            }
-        }
-        entries = logbook!.entries
-        return true
-    }
+    func log(_ new: [LogEntry]) -> Bool { change { try $0.save(new) } }
+    func delete(_ entry: LogEntry) -> Bool { change { try $0.delete(entry.id) } }
 
-    func delete(_ entry: LogEntry) -> Bool {
-        guard logbook != nil, (try? logbook!.delete(entry.id)) != nil else { return false }
-        entries = logbook!.entries
+    private func change(_ how: (inout Logbook) throws -> Void) -> Bool {
+        guard var book = logbook, (try? how(&book)) != nil else { return false }
+        logbook = book
+        entries = book.entries
         return true
     }
 

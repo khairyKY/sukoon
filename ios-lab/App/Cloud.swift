@@ -34,6 +34,8 @@ actor Cloud {
 
     private var session: Session?
     private var renewing: Task<Session, Error>?
+    /// Goes up with every sign-in and sign-out, so an answer to an older request can be told apart.
+    private var turn = 0
 
     private init() { session = Keychain.read("session").flatMap { try? JSONDecoder().decode(Session.self, from: $0) } }
 
@@ -56,6 +58,7 @@ actor Cloud {
     func forgotPassword(email: String) async throws { _ = try await send("auth/v1/recover?redirect_to=\(Self.emailPage)", body: ["email": email]) }
 
     func signOut() {
+        turn += 1
         session = nil
         renewing = nil
         Keychain.write("session", nil)
@@ -66,7 +69,8 @@ actor Cloud {
         signOut()
     }
 
-    private func keep(_ new: Session) {
+    private func keep(_ new: Session, renewed: Bool = false) {
+        if !renewed { turn += 1; renewing = nil }
         session = new
         Keychain.write("session", try? JSONEncoder().encode(new))
     }
@@ -84,17 +88,22 @@ actor Cloud {
     private func current() async throws -> Session {
         guard let session else { throw Problem.signedOut }
         if session.expires.timeIntervalSinceNow > 60 { return session }
-        if let renewing { return try await renewing.value }
+        let mine = turn
+        if let renewing {
+            let new = try await renewing.value
+            guard turn == mine else { throw Problem.signedOut }
+            return new
+        }
         let task = Task { try Self.session(from: await self.send("auth/v1/token?grant_type=refresh_token", body: ["refresh_token": session.refresh])) }
         renewing = task
-        defer { renewing = nil }
+        defer { if turn == mine { renewing = nil } }
         do {
             let new = try await task.value
-            guard self.session?.user == session.user else { throw Problem.signedOut } // signed out meanwhile
-            keep(new)
+            guard turn == mine else { throw Problem.signedOut }
+            keep(new, renewed: true)
             return new
         } catch Problem.refused {
-            signOut()
+            if turn == mine { signOut() }
             throw Problem.signedOut
         }
     }

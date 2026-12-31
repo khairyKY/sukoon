@@ -71,8 +71,7 @@ struct AlarmsView: View {
             Rows {
                 Button {
                     testing = true
-                    app.alarms.ring(.urgentLow)
-                    Task { try? await Task.sleep(for: .seconds(4)); app.alarms.silence(); testing = false }
+                    Task { await app.alarms.test(); testing = false }
                 } label: { Row(title: "") { EmptyView() }.overlay(alignment: .leading) { Text(testing ? t("Playing…", "بيرن…") : t("Test the sound", "جرّب الصوت")).foregroundStyle(Look.green).padding(.horizontal, 16) } }
                     .buttonStyle(.plain).disabled(testing)
             }
