@@ -356,7 +356,7 @@ enum Reminders {
         private mutating func mealsAndDoses() {
             guard prefs.mealReminder || prefs.doseCheckIns else { return }
             let cutoff = now.addingTimeInterval(-3 * 3600)
-            let recent = Array(events.suffix { $0.at >= cutoff })
+            let recent = Array(events.filter { $0.at >= cutoff })
             for entry in recent {
                 if prefs.mealReminder, MealTimes.isMeal(entry) {
                     let key = "meal-insulin-\(entry.id.uuidString)"
@@ -384,7 +384,7 @@ enum Reminders {
 
         private func recentWithLeadIn(_ cutoff: Date) -> [LogEntry] {
             let start = cutoff.addingTimeInterval(-3600)
-            return Array(events.suffix { $0.at >= start })
+            return Array(events.filter { $0.at >= start })
         }
 
         private mutating func checks() {
@@ -396,7 +396,7 @@ enum Reminders {
 
             let learned = MealTimes.learned(events, now: now, timeZone: calendar.timeZone)
             let cutoff = now.addingTimeInterval(-30 * 3600)
-            let recent = Array(events.suffix { $0.at >= cutoff }).filter(\.isValid)
+            let recent = Array(events.filter { $0.at >= cutoff }).filter(\.isValid)
             let checkPrefix = Reminders.prefix + "check-"
             var sentChecks: [String: Date] = [:]
             for (id, seconds) in sent where id.hasPrefix(checkPrefix) {
@@ -484,7 +484,7 @@ enum Reminders {
         private mutating func workouts() {
             guard prefs.afterWorkoutCheck else { return }
             let cutoff = now.addingTimeInterval(-26 * 3600)
-            let logged = events.suffix { $0.at >= cutoff }.filter { $0.kind == .activity && $0.isValid }
+            let logged = events.filter { $0.at >= cutoff }.filter { $0.kind == .activity && $0.isValid }
             let overdue = Set(AfterWorkoutCheck.dueWorkouts(logged, now: now, done: []).map(\.id))
             let title = t("After-workout check", "تذكير بعد التمرين", "تذكير بعد التمرين")
             let body = t("Open Sukoon and check your glucose.", "افتح سكون وبصّ على السكر.", "افتح سكون وتفقّد مستوى السكر.")

@@ -11,6 +11,7 @@ struct SukoonWidgets: WidgetBundle {
         RingWidget()
         NowWidget()
         LockWidget()
+        LiveWidget()
     }
 }
 

@@ -715,9 +715,9 @@ public func markdown(_ text: String) -> Markdown {
     return Markdown(text: output, spanStyles: spans, paragraphStyles: paragraphs)
 }
 
-private func aiTrim(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+func aiTrim(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-private enum AiJSON {
+enum AiJSON {
     typealias Object = [String: Any]
 
     static func object(_ text: String) throws -> Object {

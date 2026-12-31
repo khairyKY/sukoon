@@ -88,6 +88,16 @@ final class Alarms {
     }
     let feel = Feeler()
 
+    /// With Sukoon closed: a notification, and for the loud ones an iPhone alarm too. True means booked, never heard.
+    func ringClosed(_ alert: SukoonCore.Alert, who: String?) -> Bool {
+        let title = [who, alert.type.alarmTitle].compactMap { $0 }.joined(separator: ": ")
+        notify(id: "closed", title: title, body: alert.type == .signalLoss ? "" : "\(alert.mgDl) \(S("home_unit_mgdl"))", at: nil)
+        if alert.type.loud { book("closed", title: alert.type == .signalLoss ? title : "\(title) \(alert.mgDl)", at: Date().addingTimeInterval(5)) }
+        return true
+    }
+    /// Until every booking has been handed to iOS, so a look isn't over too soon.
+    func booked() async { await booking?.value }
+
     /// Four seconds of one sound, at the lowest rank: a real alarm takes over at once, and is never cut off by the end of the test.
     func test(_ file: URL? = nil) async {
         guard playing == nil, play(.high, file: file) else { return }
@@ -148,7 +158,7 @@ final class Alarms {
 
     func silence() {
         stopSound()
-        cancel("now")
+        cancel(log == nil ? "closed" : "now") // the lab's alarms and the app's never touch each other
     }
 
     // MARK: ahead of time, for when this app is no longer running
@@ -174,10 +184,10 @@ final class Alarms {
         UserDefaults.standard.removeObject(forKey: "alarm-" + slot)
     }
 
-    private func notify(id: String, title: String, at date: Date?) {
+    private func notify(id: String, title: String, body: String = "Fake sensor. Not your glucose.", at date: Date?) {
         let content = UNMutableNotificationContent()
         content.title = title
-        content.body = "Fake sensor. Not your glucose."
+        content.body = body
         content.sound = .default
         let trigger = date.map { UNTimeIntervalNotificationTrigger(timeInterval: max(1, $0.timeIntervalSinceNow), repeats: false) }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger)) { [log] error in

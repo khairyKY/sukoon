@@ -20,6 +20,7 @@ targets:
     platform: iOS
     sources:
       - App
+      - Live/Live.swift # also in the widgets
       - ../ios-app/sukoon-widget/ios/Store.swift
       - { path: ../web/config.js, buildPhase: resources }
       - { path: ../app/src/main/res/font/newsreader.ttf, buildPhase: resources }
@@ -51,7 +52,8 @@ targets:
         UIAppFonts: [newsreader.ttf]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        UIBackgroundModes: [bluetooth-central, audio]
+        UIBackgroundModes: [bluetooth-central, audio, fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.sukoon.app.look]
         ITSAppUsesNonExemptEncryption: false
         NSBluetoothAlwaysUsageDescription: Connects to your glucose meter, and to your own sensor in a supervised test.
         NSCameraUsageDescription: Photographs your meal, reads barcodes and nutrition labels, and scans a code from your other phone.
@@ -62,7 +64,7 @@ targets:
         NSSpeechRecognitionUsageDescription: Turns what you say into words for your logbook.
         NSPhotoLibraryAddUsageDescription: Saves a report or a picture you asked for.
         NSSupportsLiveActivities: true
-        NSAlarmKitUsageDescription: Tests whether alarms ring with the phone locked.
+        NSAlarmKitUsageDescription: Rings a low while Sukoon is closed. Still being tested.
   # One extension only: a free Apple ID makes 10 app IDs a week. It has its own Reading and Feed, so it doesn't use SukoonCore.
   SukoonWidgets:
     type: app-extension
@@ -73,6 +75,7 @@ targets:
       - ../ios-app/widgets/Widgets.swift
       - ../ios-app/widgets/Feed.swift
       - ../ios-app/widgets/Sample.swift
+      - Live
       - ../ios-app/widgets/strings # the folder: listed one by one, the languages are left out
       - ../ios-app/sukoon-widget/ios/Store.swift
     settings: { PRODUCT_BUNDLE_IDENTIFIER: com.sukoon.app.widgets, TARGETED_DEVICE_FAMILY: "1" }

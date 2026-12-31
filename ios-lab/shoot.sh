@@ -15,16 +15,19 @@ shot() { # look lang demo screen
   xcrun simctl io "$udid" screenshot "shots/$2-$1-$3-$4.png" 2> /dev/null
   running || { echo "FAIL: $* stopped the app"; exit 1; }
 }
+pages="sensor alarms people insulin reminders meter supplies clinic goals apps health backup appearance widgets help guide guidealarms profile lock"
+sheets="add meal insulindose prick ketone today arrange stats change detail say estimate"
+first="first first-role first-sensor first-alarms first-code first-ready signin"
 xcrun simctl ui "$udid" appearance light
 for lang in en ar; do
-  for screen in now add logbook trends you alarms sensor people signin; do shot light $lang calm $screen; done
+  for screen in now graph logbook insights report ask you log $sheets $pages $first; do shot light $lang calm $screen; done
   shot light $lang low now; shot light $lang urgent now
 done
-shot light en sample now; shot light en follow now; shot light en old now; shot light en calm empty; shot light en calm change
-for screen in now add logbook you alarms people signin; do shot light ar-001 calm $screen; done
+shot light en sample now; shot light en follow now; shot light en old now
+for screen in now graph logbook you alarms people add estimate guide first signin; do shot light ar-001 calm $screen; done
 shot light ar-001 low now; shot light ar-001 urgent now
 xcrun simctl ui "$udid" appearance dark
-for screen in now add logbook trends you alarms; do shot dark en calm $screen; done
+for screen in now graph logbook insights you alarms add meal estimate today people goals; do shot dark en calm $screen; done
 shot dark en low now; shot dark ar low now
 xcrun simctl launch --terminate-running-process "$udid" "$id" -demo calm -screen now -lang en -openLab YES > /dev/null; sleep 5
 xcrun simctl io "$udid" screenshot shots/lab.png

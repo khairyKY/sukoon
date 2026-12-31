@@ -29,6 +29,7 @@ struct SukoonApp: App {
             }
             .task(id: phase) { if phase == .active { await app.watch() } }
         }
+        .backgroundTask(.appRefresh(ClosedLook.id)) { await AppModel.shared.lookWhileClosed() }
     }
 }
 
@@ -49,7 +50,7 @@ enum Place: Hashable {
 
 /// What can lie over the tabs.
 enum AppSheet: Identifiable, Hashable {
-    case choose, today, arrange, stats
+    case choose, today, arrange, stats, say
     case add(LogEntry.Kind), again(LogEntry), change(LogEntry), meal(LogEntry)
     /// Insulin for a meal already in the logbook.
     case insulinFor(LogEntry)
@@ -82,6 +83,7 @@ struct Tabs: View {
             Group {
                 switch sheet {
                 case .choose: AddSheet()
+                case .say: SayView()
                 case .today: TodaySheet()
                 case .arrange: ArrangeSheet()
                 case .stats: StatsSheet()

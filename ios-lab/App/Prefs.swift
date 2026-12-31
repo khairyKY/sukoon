@@ -15,6 +15,10 @@ struct Prefs: Codable, Equatable {
     var haptics: [String: String] = [:]
     var pausedUntil: Date?
     var afterWorkoutCheck = true
+    /// Being tested: a look now and then while Sukoon is closed.
+    var closedAlarms = false
+    /// The reading on the Lock Screen and in the Dynamic Island.
+    var liveActivity = false
 
     // You
     var role = Role.wearer
@@ -104,7 +108,12 @@ struct Prefs: Codable, Equatable {
 /// Your own Gemini key, in the Keychain and nowhere else.
 enum GeminiKey {
     static var value: String {
-        get { Keychain.read("gemini").flatMap { String(data: $0, encoding: .utf8) } ?? "" }
+        get {
+            #if DEBUG
+            if Demo.on { return "demo" }
+            #endif
+            return Keychain.read("gemini").flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        }
         set {
             let key = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             Keychain.write("gemini", key.isEmpty ? nil : Data(key.utf8))

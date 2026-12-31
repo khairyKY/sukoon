@@ -79,10 +79,22 @@ struct AlarmsView: View {
     private var reach: some View {
         Rows(
             title: t("Can alarms reach you?", "المنبّهات توصلك؟", "هل تصل إليك المنبّهات؟"),
-            note: t("With Sukoon closed or the iPhone locked, nothing rings here. The A23 does that.", "لو سكون مقفول أو الأيفون مقفول، مفيش حاجة هترن هنا. الـ A23 هو اللي بيرن.", "إذا كان سكون مغلقًا أو الآيفون مقفلًا، فلن يرنّ شيء هنا. الـ A23 هو الذي يرنّ.")
+            note: app.prefs.closedAlarms
+                ? t("With Sukoon closed, iOS decides when it may look, and that can be hours apart. Nobody has proven it wakes you. The A23 is your alarm.", "وسكون مقفول، iOS هو اللي بيقرر يبص إمتى، وممكن تعدّي ساعات. محدش أثبت إنه هيصحّيك. الـ A23 هو المنبّه بتاعك.", "عندما يكون سكون مغلقًا، يقرر iOS متى يتحقق، وقد تمر ساعات. لم يثبت أنه سيوقظك. الـ A23 هو منبّهك.")
+                : t("With Sukoon closed or the iPhone locked, nothing rings here. The A23 does that.", "لو سكون مقفول أو الأيفون مقفول، مفيش حاجة هترن هنا. الـ A23 هو اللي بيرن.", "إذا كان سكون مغلقًا أو الآيفون مقفلًا، فلن يرنّ شيء هنا. الـ A23 هو الذي يرنّ.")
         ) {
             Row(t("Sukoon's own sound", "صوت سكون", "صوت سكون الخاص"), t("Only while open", "وهو مفتوح بس", "وهو مفتوح فقط"))
             Row(t("iPhone alarm", "منبّه الأيفون", "منبّه الآيفون"), t("Being tested", "لسه بيتجرّب", "قيد الاختبار"), sub: focusNote)
+            Switch(t("Look while Sukoon is closed", "بُص وسكون مقفول", "تحقّق وسكون مغلق"),
+                   sub: t("Being tested. May be hours late, or silent in Do Not Disturb and Sleep.", "لسه بيتجرّب. ممكن يتأخر ساعات، أو مايرنش في «عدم الإزعاج» ووضع النوم.", "قيد الاختبار. قد يتأخر ساعات، أو يصمت في «عدم الإزعاج» ووضع النوم."),
+                   on: Binding(get: { app.prefs.closedAlarms }, set: { on in
+                       app.prefs.closedAlarms = on
+                       ClosedLook.plan(on)
+                       if on { Task { await app.alarms.askPermission() } }
+                   }))
+            Switch(t("Reading on the Lock Screen", "القراية على شاشة القفل", "القراءة على شاشة القفل"),
+                   sub: t("Moves only while Sukoon is open, then greys out after 10 minutes.", "بتتحدّث بس وسكون مفتوح، وبعدها بتبقى رمادي بعد ١٠ دقايق.", "تتحدّث فقط وسكون مفتوح، ثم تصبح رمادية بعد ١٠ دقائق."),
+                   on: $app.prefs.liveActivity)
             Row(t("Second alarm on the A23", "منبّه تاني على الـ A23", "منبّه ثانٍ على الـ A23"), t("Not yet", "لسه", "ليس بعد"))
             Row(t("Volume", "الصوت", "مستوى الصوت"), volume < 0.5 ? t("Too low", "واطي", "منخفض جدًا") : t("OK", "تمام", "جيد"), color: volume < 0.5 ? Look.red : nil)
         }
@@ -520,6 +532,7 @@ struct AlarmsView: View {
         let stamp = today ? time(entry.at) : "\(day(entry.at)) · \(time(entry.at))"
         let outcome = entry.sounded
             ? t("Started playing", "الصوت ابتدى", "بدأ تشغيل الصوت")
+            : entry.posted ? t("Handed to iOS while closed. We can't tell if it rang.", "اتبعت لـ iOS وسكون مقفول. مش عارفين رن ولا لأ.", "سُلّم إلى iOS وسكون مغلق. لا نعلم إن كان قد رنّ.")
             : S("alarm_log_no_sound")
         return Row(entry.type.alarmTitle, stamp, sub: outcome)
     }

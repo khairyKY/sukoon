@@ -74,6 +74,11 @@ struct AddSheet: View {
                 }
             }
             Eyebrow(S("entry_new"))
+            if !GeminiKey.value.isEmpty {
+                Rows {
+                    Button { app.sheet = .say } label: { IconRow(icon: "ic_mic", title: S("voice_title"), sub: S("voice_hint")) { Icon("ic_chevron", 16).foregroundStyle(Look.sub).scaleEffect(x: arabic ? -1 : 1) } }.buttonStyle(.plain)
+                }
+            }
             LazyVGrid(columns: Array(repeating: GridItem(spacing: 10), count: 3), spacing: 10) {
                 ForEach([LogEntry.Kind.carb, .insulin, .fingerstick, .basal, .activity, .note, .ketone, .weight], id: \.self, content: tile)
             }
@@ -190,6 +195,12 @@ struct EntryView: View {
     /// The food picker: false opens on search, true on the barcode.
     @State private var picking: Bool?
     @State private var plateNote = ""
+    /// An estimate waits here, apart from the meal, until you say its carbs will do.
+    @State private var guess: [EstimatedFood] = []
+    @State private var doubt: String?
+    @State private var said: [VoiceEntry] = []
+    @State private var asking: EstimateWay?
+    @State private var asked = EstimateWay.words
     @FocusState private var typing: Bool
 
     /// A new entry of one kind.
@@ -199,11 +210,20 @@ struct EntryView: View {
         _active = State(initialValue: kind == .note || kind == .carb ? nil : .main(kind))
     }
 
+    /// A meal from what you said, its foods still to be checked.
+    init(estimate: Estimate) {
+        self.init(.carb)
+        _guess = State(initialValue: estimate.foods)
+        _doubt = State(initialValue: estimate.doubt)
+        _said = State(initialValue: estimate.said)
+    }
+
     /// The same again, filled in, at the time now.
     init(again entry: LogEntry) {
         kind = entry.kind; old = nil; meal = nil
         _values = State(initialValue: Self.values(entry))
         _note = State(initialValue: entry.note ?? "")
+        _treatment = State(initialValue: entry.treatment)
         // A repeated dose already has its amount: straight to where it goes.
         let dose = entry.kind == .insulin || entry.kind == .basal
         _active = State(initialValue: dose ? nil : .main(entry.kind))
@@ -247,33 +267,43 @@ struct EntryView: View {
                     }
                     if kind == .basal, old == nil { alreadyTaken }
                     if let meal { mealCard(meal) }
-                    if starting {
+                    if !guess.isEmpty {
+                        EstimateCard(foods: $guess, doubt: doubt) { picking = false }
+                    } else if starting {
+                        if !GeminiKey.value.isEmpty { estimateWays }
                         MealStart(onSearch: { picking = false }, onScan: { picking = true }, onUsual: add)
                         Button(S("food_just_carbs")) { active = .main(.carb) }.buttonStyle(BigButton(fill: Look.card, ink: Look.ink))
                     } else { boxes }
-                    if !plate.isEmpty { PlateCard(plate: plate, onRemove: { item in plate.removeAll { $0 == item }; count() }, onAdd: { picking = false }) }
+                    if !plate.isEmpty, guess.isEmpty { PlateCard(plate: plate, onRemove: { item in plate.removeAll { $0 == item }; count() }, onAdd: { picking = false }) }
+                    SaidRows(said: said)
                     if kind == .activity { ActivityPanel(note: $note) }
                     if kind == .carb, old == nil, value(.rapid) != nil || active == .rapid { whenTaken }
                     if let active, !active.quick.isEmpty { quick(active) }
                     if dosing { WherePanel(kind: .injection, site: $site, open: $siteOpen, suggested: suggestedSite, lastUsed: lastUsed) }
                     if kind == .fingerstick { WherePanel(kind: .finger, site: $site, open: $siteOpen, suggested: suggestedSite, lastUsed: lastUsed) }
-                    if kind == .carb { details }
+                    if kind == .carb, guess.isEmpty { details }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 10)
             }
             .scrollBounceBehavior(.basedOnSize)
             VStack(spacing: 10) {
                 if let active, !typing { pad(active) }
-                HStack(spacing: 8) {
+                if !guess.isEmpty { accept } else { HStack(spacing: 8) {
                     if old != nil { Button(S("logbook_delete")) { askDelete = true }.font(.body.weight(.semibold)).foregroundStyle(Look.red).padding(.horizontal, 12).frame(minHeight: 54) }
                     Button(saveLabel) { bigDose ? (sure = true) : save() }.buttonStyle(BigButton()).disabled(!valid)
-                }
+                } }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
         }
         .foregroundStyle(Look.ink).background(Look.paper).tint(Look.green).presentationDetents([.large])
         .sheet(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } })) {
             FoodPicker(scanFirst: picking == true, onAdd: { add($0); picking = nil }, onDismiss: { picking = nil }).environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
+        }
+        .sheet(item: $asking) { way in
+            EstimateInput(way: way) { found in
+                guess = found.foods; doubt = found.doubt; said = found.said; asked = way; asking = nil
+            }
+            .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
         }
         .onAppear { if old == nil, kind == .carb, app.own, !app.source.isMadeUp, app.feed.isFresh(now: app.now), let now = app.feed.readings.last?.mgDl, now < 70 { treatment = true } }
         .onChange(of: siteOpen) { if siteOpen, mainDose != nil || kind == .fingerstick && valid { active = nil } }
@@ -292,9 +322,42 @@ struct EntryView: View {
 
     // MARK: the plate
 
-    private var starting: Bool { kind == .carb && old == nil && plate.isEmpty && active == nil && (values[.main(.carb)] ?? "").isEmpty }
+    private var starting: Bool { kind == .carb && old == nil && plate.isEmpty && active == nil && guess.isEmpty && (values[.main(.carb)] ?? "").isEmpty }
+
+    /// Android's Photo and Say it, side by side.
+    private var estimateWays: some View {
+        HStack(spacing: 10) {
+            way(.camera, "ic_camera", S("entry_photo"))
+            way(.words, "ic_mic", S("voice_title"))
+        }
+    }
+    private func way(_ way: EstimateWay, _ icon: String, _ name: String) -> some View {
+        Button { asking = way } label: {
+            HStack(spacing: 8) { Icon(icon, 22).foregroundStyle(Look.green); Text(name).font(.body.weight(.semibold)) }
+                .frame(maxWidth: .infinity, minHeight: 60).background(Look.card, in: .rect(cornerRadius: 20)).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Only this turns an estimate into the meal's carbs, and only then is there a box for insulin.
+    private var accept: some View {
+        let total = guess.reduce(0) { $0 + $1.carbs }.rounded(), about = guess.contains(where: \.guessed)
+        return VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Button(asked == .words ? S("voice_again") : t("Retake", "صوّر تاني", "إعادة التصوير")) { asking = asked }.font(.body.weight(.semibold)).padding(.horizontal, 12).frame(minHeight: 54)
+                Button(about ? t("Use about \(grouped(total)) g", "استخدم حوالي \(grouped(total)) جم", "استخدم نحو \(grouped(total)) غ") : t("Use \(grouped(total)) g", "استخدم \(grouped(total)) جم", "استخدم \(grouped(total)) غ")) {
+                    plate += guess.map(\.item)
+                    guess = []
+                    count()
+                }
+                .buttonStyle(BigButton())
+            }
+            Text(t("Nothing is saved yet.", "لسه مفيش حاجة اتحفظت.", "لم يُحفظ شيء بعد.")).font(.footnote).foregroundStyle(Look.sub)
+        }
+    }
 
     private func add(_ item: PlateItem) {
+        if !guess.isEmpty { guess.append(EstimatedFood(item: item, guessed: false)); return } // a food you looked up joins the estimate as it is
         plate.append(item)
         count()
     }

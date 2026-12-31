@@ -8,7 +8,11 @@ struct Onboarding: View {
 
     @EnvironmentObject private var app: AppModel
     @AppStorage("lang") private var lang = ""
+    #if DEBUG
+    @State private var path: [Step] = ["first-role": [.role], "first-sensor": [.sensor], "first-alarms": [.alarms], "first-code": [.code], "first-ready": [.ready]][Demo.screen] ?? []
+    #else
     @State private var path: [Step] = []
+    #endif
     @State private var understood = false
     @State private var role = Prefs.Role.wearer
     @State private var followed: String?

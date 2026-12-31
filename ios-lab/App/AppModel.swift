@@ -72,6 +72,7 @@ final class AppModel: ObservableObject {
         #if DEBUG
         if Demo.on { return }
         #endif
+        ClosedLook.plan(prefs.closedAlarms)
         await reload()
         plan()
         MeterLink.shared.start(self)
@@ -237,8 +238,10 @@ final class AppModel: ObservableObject {
     private func tick() {
         now = Date()
         if source == .sample, now.timeIntervalSince(feed.readings.last?.at ?? .distantPast) >= 60 { feed = SampleData.day(endingAt: now) }
-        // Made-up readings never sound, and a closed app can't.
-        guard !source.isMadeUp, UIApplication.shared.applicationState == .active else { return }
+        let open = UIApplication.shared.applicationState == .active
+        if !source.isMadeUp, open || looking { LiveReading.show(prefs.liveActivity && own ? feed.readings.last : nil, now: now) }
+        // Made-up readings never sound. A closed app looks only when iOS lets it, and you asked for it.
+        guard !source.isMadeUp, open || (looking && prefs.closedAlarms) else { return }
         // A time ahead of this phone's clock proves nothing, so it can't raise or end an alarm.
         let past = feed.readings.suffix(120).filter { now.timeIntervalSince($0.at) >= -120 }
         let recent = past.filter { now.timeIntervalSince($0.at) <= 30 * 60 || $0 == past.last }
@@ -248,17 +251,30 @@ final class AppModel: ObservableObject {
         if !result.cleared.isEmpty { alarms.silence() }
         if alarmState.activeSince[.urgentLow] == nil || !feed.isFresh(now: now) { urgentOnScreen = false } // an old number is nothing to act on
         if let worst = result.fire.max(by: { $0.type.soundRank < $1.type.soundRank }) {
-            let rang = alarms.ring(worst.type, prefs)
-            if own { remember(worst, rang: rang) }
+            let rang = open ? alarms.ring(worst.type, prefs) : alarms.ringClosed(worst, who: own ? nil : person?.name)
+            if own { remember(worst, rang: open && rang, handed: !open) }
             if !rang { result.fire.forEach { alarmState.lastAlertAt[$0.type] = before.lastAlertAt[$0.type] } } // no sound: again in 15 seconds
             if worst.type.loud { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
             if worst.type == .urgentLow, own { urgentOnScreen = true }
         }
     }
 
+    /// While `tick` runs for a look iOS allowed.
+    private var looking = false
+
+    /// iOS woke Sukoon for a few seconds: the same reading, the same rules, a notification and an iPhone alarm instead of the app's own sound.
+    func lookWhileClosed() async {
+        ClosedLook.plan(prefs.closedAlarms)
+        guard prefs.closedAlarms, source == .cloud else { return }
+        looking = true
+        if person == nil { await reload() } else { await refresh() }
+        looking = false
+        await alarms.booked()
+    }
+
     /// What rang here, for the list under Alarms. Playing a sound is all this knows: not whether you heard it.
-    private func remember(_ alert: SukoonCore.Alert, rang: Bool) {
-        let entry = AlarmLog.Entry(at: now, type: alert.type, kind: .fired, mgDl: alert.mgDl, sounded: rang, screen: alert.type == .urgentLow)
+    private func remember(_ alert: SukoonCore.Alert, rang: Bool, handed: Bool) {
+        let entry = AlarmLog.Entry(at: now, type: alert.type, kind: .fired, mgDl: alert.mgDl, sounded: rang, screen: !handed && alert.type == .urgentLow, posted: handed)
         defaults.set(AlarmLog.add(entry, to: alarmLog).map(AlarmLog.encode), forKey: "alarmLog")
     }
     var alarmLog: [AlarmLog.Entry] { (defaults.stringArray(forKey: "alarmLog") ?? []).compactMap(AlarmLog.decode) }
@@ -384,7 +400,7 @@ final class AppModel: ObservableObject {
     #if DEBUG
     /// Pictures on GitHub: every screen with made-up numbers. Not in the app you install.
     private func startDemo() {
-        signedIn = Demo.screen != "signin"
+        signedIn = Demo.screen != "signin" && !Demo.screen.hasPrefix("first")
         loaded = true
         me = UUID()
         people = [Person(id: me!, name: "Sukoon", own: true)] + (Demo.kind == "follow" ? [Person(id: UUID(), name: "Mum")] : [])
@@ -392,6 +408,7 @@ final class AppModel: ObservableObject {
         feed = Feed(source: Demo.kind == "sample" ? .sample : .cloud, readings: Demo.readings(now))
         entries = Demo.entries(now)
         prefs = Prefs()
+        prefs.onboarded = !Demo.screen.hasPrefix("first")
         prefs.goal.kind = .bulk
         prefs.profile = Profile(weightKg: 80, heightCm: 180, ageYears: 29, sex: .male)
         if Demo.screen == "today" { prefs.fasting.on = true; prefs.sickSince = now.addingTimeInterval(-3600) }
@@ -408,6 +425,10 @@ enum Demo {
     static let kind = UserDefaults.standard.string(forKey: "demo") ?? ""
     static let screen = UserDefaults.standard.string(forKey: "screen") ?? ""
     static let on = !kind.isEmpty
+    static let estimate = Estimate(foods: [
+        EstimatedFood(item: portion(t("Koshari", "كشري"), carbs: 60, protein: 14, fat: 9, kcal: 410), portion: t("A small plate, about 200 g", "طبق صغير، حوالي 200 جم"), range: 50...75),
+        EstimatedFood(item: portion(t("Tomato salad", "سلطة طماطم"), carbs: 5), portion: t("A small bowl", "طبق صغير"), range: 3...8),
+    ], doubt: t("A photo can't show oil, sugar or what's underneath.", "الصورة مش بتبيّن الزيت ولا السكر ولا اللي تحت."))
 
     static func readings(_ now: Date) -> [Reading] {
         let end: [Int]
@@ -431,6 +452,7 @@ enum Demo {
         if let place = Place.named(screen) { app.tab = .you; app.path = [place] }
         app.sheet = switch screen {
         case "add": .choose
+        case "say", "estimate": .say
         case "meal": .add(.carb)
         case "insulindose": .add(.insulin)
         case "prick": .add(.fingerstick)
