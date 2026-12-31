@@ -40,7 +40,7 @@ struct NowView: View {
     private var hero: some View {
         VStack(spacing: 4) {
             HStack(spacing: 8) {
-                Text(fresh ? "\(last!.mgDl)" : "–").font(Look.number(120)).kerning(-3).lineLimit(1).minimumScaleFactor(0.6)
+                Text(verbatim: fresh ? "\(last!.mgDl)" : "–").font(Look.number(120)).kerning(-3).lineLimit(1).minimumScaleFactor(0.6)
                 TrendArrow(trend: trend, size: 34)
             }
             .environment(\.layoutDirection, .leftToRight)
@@ -70,8 +70,8 @@ struct NowView: View {
             let carbs = today.filter { $0.kind == .carb }.reduce(0) { $0 + ($1.value ?? 0) }
             // Never "0 u" or "0 g": this iPhone doesn't know what was logged on the A23.
             Rows(note: t("Only what you logged on this iPhone. What you log on the A23 isn't counted here.", "ده اللي سجّلته على الأيفون ده بس. اللي بتسجّله على الـ A23 مش محسوب هنا.")) {
-                Row(t("Insulin still working", "أنسولين لسه شغّال"), insulin ? "\(amount(app.insulinWorking)) u" : t("None logged here", "مفيش متسجّل هنا"))
-                Row(t("Carbs today", "كارب النهارده"), carbs > 0 ? "\(amount(carbs)) g" : t("None logged here", "مفيش متسجّل هنا"))
+                Row(t("Insulin still working", "أنسولين لسه شغّال"), insulin ? t("\(amount(app.insulinWorking)) u", "\(amount(app.insulinWorking)) وحدة") : t("None logged here", "مفيش متسجّل هنا"))
+                Row(t("Carbs today", "كارب النهارده"), carbs > 0 ? t("\(amount(carbs)) g", "\(amount(carbs)) جم") : t("None logged here", "مفيش متسجّل هنا"))
             }
         }
     }
@@ -128,10 +128,10 @@ struct UrgentView: View {
     var body: some View {
         VStack {
             Spacer()
-            Text(t("Urgent low", "السكر واطي جدًا")).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+            Text(t("Urgent low", "السكر واطي جدًا")).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader).padding(.bottom, 24)
             if let last = app.feed.readings.last {
                 HStack(spacing: 10) {
-                    Text("\(last.mgDl)").font(Look.number(168)).kerning(-4).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(verbatim: "\(last.mgDl)").font(Look.number(168)).kerning(-4).lineLimit(1).minimumScaleFactor(0.6)
                     TrendArrow(trend: app.feed.trend(now: app.now), size: 42)
                 }
                 .environment(\.layoutDirection, .leftToRight)
