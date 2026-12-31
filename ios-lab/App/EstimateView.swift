@@ -249,8 +249,6 @@ struct EstimateCard: View {
     @State private var fixing: EstimatedFood?
 
     private var total: Double { foods.reduce(0) { $0 + $1.carbs } }
-    /// Starts the line on the right in Arabic: "≈ 60" alone would count as English.
-    private var side: String { arabic ? "\u{200F}" : "" }
 
     var body: some View {
         if let doubt { Notice(doubt) }
@@ -263,7 +261,7 @@ struct EstimateCard: View {
         Card {
             Text(S("entry_carbs")).font(.caption.weight(.semibold)).foregroundStyle(Look.sub)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(foods.contains(where: \.guessed) ? "\(side)≈ \(grouped(total.rounded()))" : grouped(total.rounded())).font(Look.number(46))
+                Text(foods.contains(where: \.guessed) ? "≈ \(grouped(total.rounded()))" : grouped(total.rounded())).font(Look.number(46))
                 Text(LogEntry.Kind.carb.unit).foregroundStyle(Look.sub)
             }
             .accessibilityElement(children: .combine)
@@ -295,7 +293,7 @@ struct EstimateCard: View {
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 2) {
-                Text("\(side)\(food.guessed ? "≈ " : "")\(grouped(food.carbs.rounded())) \(LogEntry.Kind.carb.unit)").font(.body.bold())
+                Text("\u{2066}\(food.guessed ? "≈ " : "")\(grouped(food.carbs.rounded()))\u{2069} \(LogEntry.Kind.carb.unit)").font(.body.bold())
                 if let range = food.range { Text(whole(range)).font(.footnote).foregroundStyle(Look.sub) }
             }
         }

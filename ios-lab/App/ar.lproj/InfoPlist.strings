@@ -1,0 +1,10 @@
+/* What iOS shows when Sukoon asks. */
+"NSBluetoothAlwaysUsageDescription" = "بيوصّل جهاز قياس السكر بتاعك، والسينسور بتاعك في تجربة وإنت متابع.";
+"NSCameraUsageDescription" = "بيقرا الباركود والأكل اللي بتصوّره وكود الدعوة.";
+"NSMicrophoneUsageDescription" = "بيسمع أكلت إيه أو أخدت إيه أو عملت إيه، عشان تقولها بدل ما تكتبها.";
+"NSSpeechRecognitionUsageDescription" = "بيحوّل كلامك لكتابة عشان السجل.";
+"NSHealthShareUsageDescription" = "بيجيب الأكل والتمارين والخطوات والمية من أبلكيشناتك التانية لسجلك.";
+"NSHealthUpdateUsageDescription" = "بيحط قرايات السكر بتاعتك في Apple Health عشان أبلكيشناتك التانية.";
+"NSLocationWhenInUseUsageDescription" = "بيحسب الفجر والمغرب في رمضان حسب مكانك. مرة واحدة، لما تطلب.";
+"NSPhotoLibraryAddUsageDescription" = "بيحفظ التقرير أو الصورة اللي طلبتها.";
+"NSAlarmKitUsageDescription" = "بيرن لو السكر واطي وسكون مقفول. لسه بيتجرّب.";

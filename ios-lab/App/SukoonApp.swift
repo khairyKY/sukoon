@@ -28,8 +28,8 @@ struct SukoonApp: App {
                 UrgentView().environmentObject(app).environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight).interactiveDismissDisabled()
             }
             .task(id: phase) { if phase == .active { await app.watch() } }
-            // UIKit draws the text boxes, and knows only the phone's language, not the one chosen here.
-            .onChange(of: lang, initial: true) { UITextField.appearance().semanticContentAttribute = arabic ? .forceRightToLeft : .forceLeftToRight }
+            // iOS's own parts (text boxes, its permission questions) follow this from the next start on.
+            .onChange(of: lang, initial: true) { if !lang.isEmpty { UserDefaults.standard.set([arabic ? "ar" : "en"], forKey: "AppleLanguages") } }
         }
         .backgroundTask(.appRefresh(ClosedLook.id)) { await AppModel.shared.lookWhileClosed() }
     }
