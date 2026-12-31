@@ -12,7 +12,10 @@ public enum AlarmType: String, Codable, CaseIterable, Sendable {
 public struct Reading: Codable, Equatable, Sendable {
     public let at: Date
     public let mgDl: Int
-    public init(at: Date, mgDl: Int) { self.at = at; self.mgDl = mgDl }
+    /// -2 (falling fast) to 2 (rising fast) as the sending phone worked it out, or `fingerPrick`; nil when it sent none.
+    public let trend: Int?
+    public static let fingerPrick = 9
+    public init(at: Date, mgDl: Int, trend: Int? = nil) { self.at = at; self.mgDl = mgDl; self.trend = trend }
 }
 
 public struct AlarmSettings: Equatable, Sendable {

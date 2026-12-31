@@ -1,0 +1,45 @@
+# XcodeGen makes the Xcode project from this. No entitlements in the app itself: a free Apple ID can sign it.
+# The same app ID as the web version it replaces, so it installs as an update.
+name: Sukoon
+options:
+  bundleIdPrefix: com.sukoon
+  deploymentTarget: { iOS: "26.1" }
+settings:
+  SWIFT_VERSION: "5.0"
+  MARKETING_VERSION: "0.22.0"
+  CURRENT_PROJECT_VERSION: "1"
+targets:
+  SukoonCore:
+    type: framework.static
+    platform: iOS
+    sources: [Core]
+    settings: { PRODUCT_BUNDLE_IDENTIFIER: com.sukoon.core, GENERATE_INFOPLIST_FILE: true }
+  Sukoon:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - { path: ../web/config.js, buildPhase: resources }
+      - { path: ../app/src/main/res/font/newsreader.ttf, buildPhase: resources }
+    dependencies: [{ target: SukoonCore }]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.sukoon.app
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: Sukoon
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, ar]
+        UILaunchScreen: { UIColorName: Paper }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIAppFonts: [newsreader.ttf]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIBackgroundModes: [bluetooth-central, audio]
+        ITSAppUsesNonExemptEncryption: false
+        NSBluetoothAlwaysUsageDescription: Connects to the fake sensor on your laptop, or to your own sensor in a supervised test.
+        NSCameraUsageDescription: Scans the hand-over code on your laptop's screen.
+        NSAlarmKitUsageDescription: Tests whether alarms ring with the phone locked.

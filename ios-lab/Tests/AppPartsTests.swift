@@ -54,10 +54,11 @@ final class AppPartsTests: XCTestCase {
         XCTAssertNil(Feed(source: .sensor, readings: old).forDosing(now: now))
         XCTAssertNil(Feed(source: .sensor, readings: future).forDosing(now: now))
         XCTAssertNil(Feed(source: .sensor, readings: []).forDosing(now: now))
+        let me = UUID()
         for source in [Source.sample, .fakeSensor] {
             XCTAssertNil(Feed(source: source, readings: fresh).forDosing(now: now))
             XCTAssertFalse(source.soundsRealAlarms || source.uploads)
-            XCTAssertNotEqual(source.logbookName, Source.sensor.logbookName)
+            XCTAssertNotEqual(source.logbookName(user: me), Source.sensor.logbookName(user: me))
         }
         XCTAssertFalse(Source.cloud.soundsRealAlarms || Source.cloud.uploads)
     }

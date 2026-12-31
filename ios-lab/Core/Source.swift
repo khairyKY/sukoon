@@ -10,7 +10,8 @@ public enum Source: String, Codable, CaseIterable, Sendable {
     public var isMadeUp: Bool { self == .sample || self == .fakeSensor }
     /// Followers get what this phone's own sensor measured, and nothing else.
     public var uploads: Bool { self == .sensor }
-    public var logbookName: String { isMadeUp ? "logbook-sample.json" : "logbook.json" }
+    /// Each account has its own: someone else signing in never sees your doses as theirs. Nil when nobody is signed in.
+    public func logbookName(user: UUID?) -> String? { isMadeUp ? "logbook-sample.json" : user.map { "logbook-\($0.uuidString.lowercased()).json" } }
 }
 
 /// The readings on screen together with where they came from, so neither is ever used without the other.
@@ -28,6 +29,18 @@ public struct Feed: Sendable {
         guard let last = readings.last else { return false }
         // A reading from the future means a wrong clock, not a fresh number.
         return (-120...Self.freshFor).contains(now.timeIntervalSince(last.at))
+    }
+
+    /// The arrow: what the sending phone said, or worked out here the way Android does. Nil for a finger-prick or an old reading.
+    public func trend(now: Date) -> Int? {
+        guard isFresh(now: now), let last = readings.last, last.trend != Reading.fingerPrick else { return nil }
+        if let sent = last.trend { return min(max(sent, -2), 2) }
+        let target = last.at.addingTimeInterval(-15 * 60)
+        guard let before = readings.dropLast().min(by: { abs($0.at.timeIntervalSince(target)) < abs($1.at.timeIntervalSince(target)) }) else { return nil }
+        let minutes = last.at.timeIntervalSince(before.at) / 60
+        guard minutes > 0, minutes <= 30 else { return nil }
+        let rate = Double(last.mgDl - before.mgDl) / minutes
+        return rate < -2 ? -2 : rate < -1 ? -1 : rate <= 1 ? 0 : rate <= 2 ? 1 : 2
     }
 
     /// The number a dose may be worked out from: real, and fresh. Nil otherwise.
@@ -72,7 +85,7 @@ public enum CloudFeed {
         parts.queryItems = [
             .init(name: "user_id", value: "eq.\(user.uuidString.lowercased())"),
             .init(name: "ts", value: "gte.\(ISO8601DateFormatter().string(from: since))"),
-            .init(name: "order", value: "ts.asc"), .init(name: "select", value: "ts,mg_dl"),
+            .init(name: "order", value: "ts.asc"), .init(name: "select", value: "ts,mg_dl,trend"),
             .init(name: "limit", value: String(page)), .init(name: "offset", value: String(offset)),
         ]
         var request = URLRequest(url: parts.url!)
@@ -84,14 +97,14 @@ public enum CloudFeed {
 
     /// Throws if any row is unreadable, rather than showing a gap as if nothing was measured.
     public static func parse(_ data: Data) throws -> [Reading] {
-        struct Row: Decodable { let ts: String; let mg_dl: Int }
+        struct Row: Decodable { let ts: String; let mg_dl: Int; let trend: Int? }
         return try JSONDecoder().decode([Row].self, from: data).map { row in
             guard let at = date(row.ts), (20...600).contains(row.mg_dl) else { throw URLError(.cannotParseResponse) }
-            return Reading(at: at, mgDl: row.mg_dl)
+            return Reading(at: at, mgDl: row.mg_dl, trend: row.trend)
         }
     }
 
-    private static func date(_ text: String) -> Date? {
+    public static func date(_ text: String) -> Date? {
         let plain = ISO8601DateFormatter()
         if let d = plain.date(from: text) { return d }
         // Postgres gives up to six decimals; the formatter wants three or none, and a reading is a minute long.

@@ -1,16 +1,18 @@
-# iPhone test section
+# Sukoon for iPhone
 
-Part of the Sukoon iPhone app: hold its icon, then **For testing**. The alarm test answers one question: does an iPhone app signed with a free Apple ID make
-noise for every low, all night? The laptop plays a made-up sensor, so nobody has to go low.
+The native iPhone app. It shows your own readings and those of people you follow, from the same account as the
+Android app, and keeps a logbook of its own on the iPhone. It replaces the web version in `ios-app/`.
 
-**Never rely on it.** The alarm test knows only the fake sensor, which has Bluetooth IDs of its own.
-Only **Sensor test** can reach a real one: a single supervised test that needs a hand-over code from the
-Android phone, a sensor in its last day, and a passed practice on the same version of the app. It has no alarms.
+**Not an alarm to rely on.** It sounds only while it is open. The Android phone that holds the sensor stays the real alarm.
+
+**You → For testing** holds the alarm lab (does an app signed with a free Apple ID make noise for every low, all
+night? A made-up sensor on the laptop, so nobody has to go low) and the sensor test: a single supervised one, that
+needs a hand-over code from the Android phone, a sensor in its last day, and a passed practice on the same version.
 
 | Part | What it is |
 |---|---|
 | `Core/` | Decoding, login and alarm rules, the same as the Android app's. `swift test` checks them |
-| `App/` | The plain test screens, the Bluetooth link, three ways to make noise, a log. `ios-app/add_lab.py` puts them in the app |
+| `App/` | The screens (`*View.swift`), the account and readings (`Cloud.swift`), what the screens share (`AppModel.swift`), and the test section |
 | `handover/` | Shows the hand-over code on the laptop. `python handover/test_handover.py` checks it |
 | `fake/` | The fake sensor for Windows, and the scoring. `python fake/test_sensor.py` checks it |
 

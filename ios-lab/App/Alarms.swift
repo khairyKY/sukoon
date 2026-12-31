@@ -14,16 +14,18 @@ final class Alarms {
     }
 
     private struct NoData: AlarmMetadata {}
-    private let log = LabLog.shared
+    private let log: LabLog?
     private var player: AVAudioPlayer?
     private var playing: AlarmType?
     private var stopTimer: Timer?
 
-    init() {
+    /// `logs`: only the alarm lab writes down what rang. The app itself keeps no such file.
+    init(logs: Bool = true) {
+        log = logs ? LabLog.shared : nil
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             guard let self, let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
             let ended = AVAudioSession.InterruptionType(rawValue: raw) == .ended
-            log.add("sound interrupted", ["ended": ended])
+            log?.add("sound interrupted", ["ended": ended])
             // A call or another alarm took over: carry on if this alarm still has time left.
             if ended, let player { try? AVAudioSession.sharedInstance().setActive(true); player.play() }
         }
@@ -32,22 +34,35 @@ final class Alarms {
     func askPermission() async {
         let notifications = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
         let alarms = try? await AlarmManager.shared.requestAuthorization()
-        await MainActor.run { log.add("permissions", ["notifications": notifications, "alarmKit": alarms == .authorized]) }
+        await MainActor.run { log?.add("permissions", ["notifications": notifications, "alarmKit": alarms == .authorized]) }
     }
 
     // MARK: now
 
+    /// The app's own sound, while it is open. No notification and no AlarmKit: those are only tested in the lab so far.
+    /// False if it couldn't start, so it is tried again instead of counting as heard.
+    func ring(_ type: AlarmType) -> Bool { play(type) }
+
+    /// Four seconds of the same sound, at the lowest rank: a real alarm takes over at once, and is never cut off by the end of the test.
+    func test() async {
+        guard playing == nil, play(.high) else { return }
+        let mine = player
+        try? await Task.sleep(for: .seconds(4))
+        if player === mine { stopSound() }
+    }
+
     func sound(_ alert: SukoonCore.Alert) {
         let title = "TEST: \(alert.type.rawValue), \(alert.mgDl)"
-        log.add("alarm", ["alarm": alert.type.rawValue, "mgdl": alert.mgDl])
+        log?.add("alarm", ["alarm": alert.type.rawValue, "mgdl": alert.mgDl])
         if Way.sound.on { play(alert.type) }
         if Way.notification.on { notify(id: "now", title: title, at: nil) }
         // Booked a few seconds ahead: AlarmKit only takes a time that is still to come.
         if Way.alarmKit.on, alert.type.loud { book("now", title: title, at: Date().addingTimeInterval(5)) }
     }
 
-    private func play(_ type: AlarmType) {
-        if let playing, playing.soundRank > type.soundRank { return log.add("sound waited", ["alarm": type.rawValue]) }
+    @discardableResult
+    private func play(_ type: AlarmType) -> Bool {
+        if let playing, playing.soundRank > type.soundRank { log?.add("sound waited", ["alarm": type.rawValue]); return true }
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.playback, options: [.mixWithOthers, .duckOthers])
@@ -64,13 +79,15 @@ final class Alarms {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 guard let self, self.player === player else { return }
                 let running = player.isPlaying && player.currentTime > 0
-                log.add(running ? "sound running" : "sound NOT running", [
+                log?.add(running ? "sound running" : "sound NOT running", [
                     "alarm": type.rawValue, "started": started, "volume": Double(session.outputVolume),
                     "route": session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: ","),
                 ])
             }
+            return started
         } catch {
-            log.add("sound failed", ["alarm": type.rawValue, "why": (error as NSError).description])
+            log?.add("sound failed", ["alarm": type.rawValue, "why": (error as NSError).description])
+            return false
         }
     }
 
@@ -117,7 +134,7 @@ final class Alarms {
         content.sound = .default
         let trigger = date.map { UNTimeIntervalNotificationTrigger(timeInterval: max(1, $0.timeIntervalSinceNow), repeats: false) }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger)) { [log] error in
-            if let error { DispatchQueue.main.async { log.add("notification failed", ["why": error.localizedDescription]) } }
+            if let error { DispatchQueue.main.async { log?.add("notification failed", ["why": error.localizedDescription]) } }
         }
     }
 
@@ -138,9 +155,9 @@ final class Alarms {
                 let old = UserDefaults.standard.string(forKey: key).flatMap(UUID.init)
                 UserDefaults.standard.set(id.uuidString, forKey: key)
                 if let old { try? AlarmManager.shared.cancel(id: old) }
-                if slot == "now" { log.add("alarmKit booked") }
+                if slot == "now" { log?.add("alarmKit booked") }
             } catch {
-                log.add("alarmKit failed", ["slot": slot, "why": String(describing: error)])
+                log?.add("alarmKit failed", ["slot": slot, "why": String(describing: error)])
             }
             UIApplication.shared.endBackgroundTask(background)
         }
