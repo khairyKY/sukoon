@@ -13,7 +13,7 @@ targets:
   SukoonWidgets:
     type: app-extension
     platform: iOS
-    sources: [Model.swift, Faces.swift, Widgets.swift, Feed.swift, Sample.swift, ../sukoon-widget/ios/Store.swift, en.lproj, ar.lproj]
+    sources: [Model.swift, Faces.swift, Widgets.swift, Feed.swift, Sample.swift, ../sukoon-widget/ios/Store.swift, strings]
     settings: { PRODUCT_BUNDLE_IDENTIFIER: com.sukoon.app.widgets }
     info:
       path: build/Widgets-Info.plist

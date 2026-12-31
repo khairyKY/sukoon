@@ -55,8 +55,7 @@ targets:
       - ../ios-app/widgets/Widgets.swift
       - ../ios-app/widgets/Feed.swift
       - ../ios-app/widgets/Sample.swift
-      - ../ios-app/widgets/en.lproj
-      - ../ios-app/widgets/ar.lproj
+      - ../ios-app/widgets/strings # the folder: listed one by one, the languages are left out
       - ../ios-app/sukoon-widget/ios/Store.swift
     settings: { PRODUCT_BUNDLE_IDENTIFIER: com.sukoon.app.widgets, TARGETED_DEVICE_FAMILY: "1" }
     info:

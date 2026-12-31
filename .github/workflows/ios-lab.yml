@@ -56,6 +56,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/Sukoon.app" "$app"
           ls "$app"; grep -q "key: 'sb_" "$app/config.js"; test -f "$app/newsreader.ttf"
+          test -f "$app/PlugIns/SukoonWidgets.appex/ar.lproj/Localizable.strings"
           # No Apple account here: this only writes down the shared folder both ask for. SideStore reads it and signs for real.
           for part in "$app/PlugIns/SukoonWidgets.appex" "$app"; do
             codesign -f -s - --entitlements ../ios-app/widgets/group.entitlements "$part"

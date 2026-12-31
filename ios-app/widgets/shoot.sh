@@ -9,9 +9,9 @@ print(next((d for d in phones if "Max" in d["name"] or "Plus" in d["name"]), pho
 xcrun simctl boot "$udid" 2> /dev/null || true; xcrun simctl bootstatus "$udid" > /dev/null
 xcrun simctl install "$udid" "$1"
 for look in light dark; do
-  xcrun simctl ui "$udid" appearance "$look"
+  night=NO; [ "$look" = light ] || night=YES
   for lang in en ar; do for page in 0 1 2 3 4; do
-    xcrun simctl launch --terminate-running-process "$udid" "$id" -page "$page" -lang "$lang" > /dev/null
+    xcrun simctl launch --terminate-running-process "$udid" "$id" -page "$page" -lang "$lang" -night "$night" > /dev/null
     sleep 3
     xcrun simctl io "$udid" screenshot "$out/$lang-$look-$page.png" 2> /dev/null
   done; done
