@@ -7,7 +7,7 @@ options:
   deploymentTarget: { iOS: "26.1" }
 settings:
   SWIFT_VERSION: "5.0"
-  MARKETING_VERSION: "0.22.1"
+  MARKETING_VERSION: "0.22.2"
   CURRENT_PROJECT_VERSION: "1"
 targets:
   SukoonCore:
@@ -23,6 +23,7 @@ targets:
       - ../ios-app/sukoon-widget/ios/Store.swift
       - { path: ../web/config.js, buildPhase: resources }
       - { path: ../app/src/main/res/font/newsreader.ttf, buildPhase: resources }
+      - { path: build/sukoon-alarm.caf, buildPhase: resources } # sound.sh makes it
     dependencies: [{ target: SukoonCore }, { target: SukoonWidgets }]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.sukoon.app

@@ -7,6 +7,17 @@ final class Lab: ObservableObject {
     @Published private(set) var running = UserDefaults.standard.bool(forKey: "running")
     @Published private(set) var newest: Reading?
 
+    /// The AlarmKit alarm waiting for an answer. Kept, because the app may be closed when it rings.
+    @Published private(set) var trying: Try? = UserDefaults.standard.data(forKey: "alarmTry").flatMap { try? JSONDecoder().decode(Try.self, from: $0) } {
+        didSet { UserDefaults.standard.set(trying.flatMap { try? JSONEncoder().encode($0) }, forKey: "alarmTry") }
+    }
+    @Published private(set) var tryFailed: String?
+
+    struct Try: Codable { let tone: Alarms.Tone; let at: Date }
+    enum Heard: String, CaseIterable {
+        case yes = "I heard it", silent = "It showed, but no sound", nothing = "Nothing happened"
+    }
+
     private let log = LabLog.shared
     private let alarms = Alarms()
     private let memory = bytes(hex: FakeSensor.memory)
@@ -57,6 +68,28 @@ final class Lab: ObservableObject {
         newest = nil
         save()
         log.add("test stopped")
+    }
+
+    func tryAlarm(_ tone: Alarms.Tone) {
+        Task { @MainActor in
+            let at = Date().addingTimeInterval(30)
+            tryFailed = nil
+            do {
+                try await alarms.tryAlarmKit(tone, at: at)
+                trying = Try(tone: tone, at: at)
+            } catch {
+                tryFailed = "Not booked: \(error.localizedDescription)"
+                log.add("alarmKit try failed", ["tone": tone.rawValue, "why": String(describing: error)])
+            }
+        }
+    }
+
+    /// The only thing that counts as an alarm that works: someone says they heard it.
+    func answer(_ heard: Heard) {
+        guard let trying else { return }
+        log.add("alarmKit answer", ["tone": trying.tone.rawValue, "answer": heard.rawValue, "due": trying.at.formatted(date: .omitted, time: .standard)])
+        UserDefaults.standard.set("\(heard.rawValue), \(Date().formatted(date: .abbreviated, time: .shortened))", forKey: "alarmTry-" + trying.tone.rawValue)
+        self.trying = nil
     }
 
     func silence() {
@@ -122,6 +155,26 @@ struct LabView: View {
                 } footer: {
                     Text(lab.running ? "Stop the alarm test first." : "One supervised test: the hand-over code, then 25 minutes of reading.")
                 }
+                Section {
+                    if let trying = lab.trying {
+                        TimelineView(.periodic(from: .now, by: 1)) { now in
+                            Text(now.date < trying.at ? "Due at \(trying.at.formatted(date: .omitted, time: .standard)). Lock the iPhone now." : "Did the \(trying.at.formatted(date: .omitted, time: .standard)) alarm ring?").bold()
+                        }
+                        ForEach(Lab.Heard.allCases, id: \.self) { heard in Button(heard.rawValue) { lab.answer(heard) } }
+                    } else {
+                        Button("Sukoon's sound, in 30 seconds") { lab.tryAlarm(.sukoon) }
+                        Button("Apple's sound, in 30 seconds") { lab.tryAlarm(.apple) }
+                    }
+                    if let failed = lab.tryFailed { Text(failed).foregroundStyle(.red) }
+                    ForEach(Alarms.Tone.allCases, id: \.self) { tone in
+                        LabeledContent(tone == .sukoon ? "Sukoon's sound" : "Apple's sound", value: UserDefaults.standard.string(forKey: "alarmTry-" + tone.rawValue) ?? "Not proven")
+                    }
+                } header: {
+                    Text("Does the iPhone's own alarm ring?")
+                } footer: {
+                    Text("First check Settings → Sounds & Haptics: Ringtones, and on iOS 27 also Alarms and Timers. Sukoon can't read those volumes. Only your answer counts: a booked alarm isn't proof.")
+                }
+                .disabled(lab.running)
                 Section("Log") {
                     ShareLink("Share the log", item: log.file)
                     Button("Clear the log", role: .destructive, action: log.clear).disabled(lab.running)

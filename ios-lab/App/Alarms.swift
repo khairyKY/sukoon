@@ -13,6 +13,14 @@ final class Alarms {
         var on: Bool { UserDefaults.standard.object(forKey: rawValue) as? Bool ?? true }
     }
 
+    /// The sound of an AlarmKit alarm. A test alarm with no sound named stayed silent on a real iPhone (31 Dec 2026),
+    /// so ours is always named. Apple's own can only be picked in the lab, to find out which of the two is heard.
+    enum Tone: String, Codable, CaseIterable {
+        case sukoon, apple
+        static let file = "sukoon-alarm.caf" // made by sound.sh; 28 s, because a named sound may play only once
+        var sound: AlertConfiguration.AlertSound { self == .sukoon ? .named(Self.file) : .default }
+    }
+
     private struct NoData: AlarmMetadata {}
     private let log: LabLog?
     private var player: AVAudioPlayer?
@@ -22,6 +30,7 @@ final class Alarms {
     /// `logs`: only the alarm lab writes down what rang. The app itself keeps no such file.
     init(logs: Bool = true) {
         log = logs ? LabLog.shared : nil
+        if logs { watchAlarmKit() }
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             guard let self, let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
             let ended = AVAudioSession.InterruptionType(rawValue: raw) == .ended
@@ -35,6 +44,36 @@ final class Alarms {
         let notifications = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
         let alarms = try? await AlarmManager.shared.requestAuthorization()
         await MainActor.run { log?.add("permissions", ["notifications": notifications, "alarmKit": alarms == .authorized]) }
+    }
+
+    /// What AlarmKit says its alarms are doing. "alerting" is not proof of sound: only a person can say that.
+    private func watchAlarmKit() {
+        Task { @MainActor [log] in
+            log?.add("alarmKit", ["permission": String(describing: AlarmManager.shared.authorizationState),
+                                  "soundFile": Bundle.main.url(forResource: Tone.file, withExtension: nil) != nil])
+            var known: [UUID: String] = [:]
+            for await alarms in AlarmManager.shared.alarmUpdates {
+                let current = Dictionary(uniqueKeysWithValues: alarms.map { ($0.id, String(describing: $0.state)) })
+                for (id, state) in current where known[id] != state { log?.add("alarmKit alarm", ["id": id.uuidString.prefix(4), "state": state]) }
+                for id in known.keys where current[id] == nil { log?.add("alarmKit alarm", ["id": id.uuidString.prefix(4), "state": "gone"]) }
+                known = current
+            }
+        }
+    }
+
+    /// One alarm by itself, far enough ahead to lock the phone or close the app. Throws if it wasn't booked.
+    @MainActor
+    func tryAlarmKit(_ tone: Tone, at date: Date) async throws {
+        guard try await AlarmManager.shared.requestAuthorization() == .authorized else { throw CocoaError(.userCancelled) }
+        let id = UUID()
+        try await Self.schedule(id, title: "TEST: not a real low", at: date, tone: tone)
+        log?.add("alarmKit try booked", ["id": id.uuidString.prefix(4), "tone": tone.rawValue, "mediaVolume": Double(AVAudioSession.sharedInstance().outputVolume)])
+    }
+
+    private static func schedule(_ id: UUID, title: String, at date: Date, tone: Tone = .sukoon) async throws {
+        let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: title))
+        let attributes = AlarmAttributes<NoData>(presentation: AlarmPresentation(alert: alert), metadata: nil, tintColor: .red)
+        _ = try await AlarmManager.shared.schedule(id: id, configuration: .alarm(schedule: .fixed(date), attributes: attributes, sound: tone.sound))
     }
 
     // MARK: now
@@ -148,10 +187,8 @@ final class Alarms {
             await previous?.value
             let key = "alarm-" + slot
             let id = UUID()
-            let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: title))
-            let attributes = AlarmAttributes<NoData>(presentation: AlarmPresentation(alert: alert), metadata: nil, tintColor: .red)
             do {
-                _ = try await AlarmManager.shared.schedule(id: id, configuration: .alarm(schedule: .fixed(date), attributes: attributes))
+                try await Self.schedule(id, title: title, at: date)
                 let old = UserDefaults.standard.string(forKey: key).flatMap(UUID.init)
                 UserDefaults.standard.set(id.uuidString, forKey: key)
                 if let old { try? AlarmManager.shared.cancel(id: old) }

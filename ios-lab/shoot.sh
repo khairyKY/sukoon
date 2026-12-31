@@ -26,6 +26,8 @@ shot light ar-001 low now; shot light ar-001 urgent now
 xcrun simctl ui "$udid" appearance dark
 for screen in now add logbook trends you alarms; do shot dark en calm $screen; done
 shot dark en low now; shot dark ar low now
+xcrun simctl launch --terminate-running-process "$udid" "$id" -demo calm -screen now -lang en -openLab YES > /dev/null; sleep 5
+xcrun simctl io "$udid" screenshot shots/lab.png
 # And the way it really starts: nobody signed in, no made-up numbers.
 xcrun simctl launch --terminate-running-process "$udid" "$id" > /dev/null; sleep 5
 xcrun simctl io "$udid" screenshot shots/first-start.png

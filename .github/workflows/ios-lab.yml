@@ -46,6 +46,7 @@ jobs:
       - name: Make the Xcode project
         run: |
           command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          bash sound.sh
           xcodegen generate
       - name: Build for the iPhone (unsigned)
         if: matrix.part == 'iphone'
@@ -56,6 +57,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/Sukoon.app" "$app"
           ls "$app"; grep -q "key: 'sb_" "$app/config.js"; test -f "$app/newsreader.ttf"
+          afinfo "$app/sukoon-alarm.caf" | grep -E "data format|estimated duration"
           test -f "$app/PlugIns/SukoonWidgets.appex/ar.lproj/Localizable.strings"
           # No Apple account here: this only writes down the shared folder both ask for. SideStore reads it and signs for real.
           for part in "$app/PlugIns/SukoonWidgets.appex" "$app"; do
