@@ -3,14 +3,17 @@ name: SukoonLab
 options:
   bundleIdPrefix: com.sukoon
   deploymentTarget: { iOS: "26.1" }
-packages:
-  SukoonCore: { path: . }
 targets:
+  SukoonCore:
+    type: framework.static
+    platform: iOS
+    sources: [Core]
+    settings: { PRODUCT_BUNDLE_IDENTIFIER: com.sukoon.core, SWIFT_VERSION: "5.0", GENERATE_INFOPLIST_FILE: true }
   SukoonLab:
     type: application
     platform: iOS
     sources: [App]
-    dependencies: [{ package: SukoonCore }]
+    dependencies: [{ target: SukoonCore }]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.sukoon.lab
       SWIFT_VERSION: "5.0"
