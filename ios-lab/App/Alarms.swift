@@ -1,6 +1,7 @@
 import ActivityKit
 import AlarmKit
 import AVFAudio
+import CoreHaptics
 import SukoonCore
 import SwiftUI
 import UserNotifications
@@ -80,11 +81,16 @@ final class Alarms {
 
     /// The app's own sound, while it is open. No notification and no AlarmKit: those are only tested in the lab so far.
     /// False if it couldn't start, so it is tried again instead of counting as heard.
-    func ring(_ type: AlarmType) -> Bool { play(type) }
+    func ring(_ type: AlarmType, _ prefs: Prefs) -> Bool {
+        let rang = play(type, file: SoundPack.file(type, prefs))
+        if playing == type { feel.start(Feel.of(type, prefs)) }
+        return rang
+    }
+    let feel = Feeler()
 
-    /// Four seconds of the same sound, at the lowest rank: a real alarm takes over at once, and is never cut off by the end of the test.
-    func test() async {
-        guard playing == nil, play(.high) else { return }
+    /// Four seconds of one sound, at the lowest rank: a real alarm takes over at once, and is never cut off by the end of the test.
+    func test(_ file: URL? = nil) async {
+        guard playing == nil, play(.high, file: file) else { return }
         let mine = player
         try? await Task.sleep(for: .seconds(4))
         if player === mine { stopSound() }
@@ -100,13 +106,14 @@ final class Alarms {
     }
 
     @discardableResult
-    private func play(_ type: AlarmType) -> Bool {
+    private func play(_ type: AlarmType, file: URL? = nil) -> Bool {
         if let playing, playing.soundRank > type.soundRank { log?.add("sound waited", ["alarm": type.rawValue]); return true }
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.playback, options: [.mixWithOthers, .duckOthers])
             try session.setActive(true)
-            let player = try AVAudioPlayer(data: Self.beep)
+            // A sound that can't be opened is never a silent alarm: the beep plays instead.
+            let player = try file.flatMap { try? AVAudioPlayer(contentsOf: $0) } ?? AVAudioPlayer(data: Self.beep)
             player.numberOfLoops = -1
             player.volume = 1
             let started = player.play()
@@ -132,6 +139,7 @@ final class Alarms {
 
     private func stopSound() {
         stopTimer?.invalidate()
+        feel.stop()
         player?.stop()
         player = nil
         playing = nil
@@ -218,4 +226,109 @@ final class Alarms {
         text("data"); number(UInt32(samples.count))
         return wav + samples
     }()
+}
+
+/// Android's sound packs: one sound per kind of alarm.
+enum SoundPack: String, CaseIterable {
+    case astral = "ASTRAL", orbit = "ORBIT", glass = "GLASS", clear = "CLEAR", bells = "BELLS"
+
+    enum Role: String, CaseIterable { case urgent, low, going_low, high, no_readings, reminder }
+
+    static func role(_ type: AlarmType) -> Role {
+        switch type {
+        case .urgentLow: .urgent
+        case .low: .low
+        case .goingLow, .fallingFast: .going_low
+        case .high, .risingFast: .high
+        case .signalLoss: .no_readings
+        }
+    }
+
+    func name(_ role: Role) -> String {
+        guard self == .bells else { return "\(rawValue.lowercased())_\(role.rawValue)" }
+        return switch role {
+        case .urgent: "sukoon_rise"
+        case .low: "sukoon_ripple"
+        case .going_low: "sukoon_drift"
+        case .high: "sukoon_warm"
+        case .no_readings: "sukoon_knock"
+        case .reminder: "sukoon_chime"
+        }
+    }
+
+    static func url(_ name: String) -> URL? { Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Sounds") }
+
+    /// The sound you chose for this alarm, or the pack's own.
+    static func file(_ type: AlarmType, _ prefs: Prefs) -> URL? {
+        prefs.sounds[type.rawValue].flatMap(url) ?? url((SoundPack(rawValue: prefs.soundPack) ?? .astral).name(role(type)))
+    }
+}
+
+/// How an alarm feels in your hand while Sukoon is open: Android's patterns, as (milliseconds, strength), on and off in turn.
+enum Feel: String, CaseIterable {
+    case sos = "SOS", pulse = "PULSE", heartbeat = "HEARTBEAT", rising = "RISING", falling = "FALLING", double = "DOUBLE", tap = "TAP", off = "OFF"
+
+    var steps: [(ms: Int, strength: Float)] {
+        func buzz(_ all: [Float]) -> [(Int, Float)] { all.enumerated().flatMap { [(220, $1), ($0 == 3 ? 800 : 110, 0)] } }
+        func dots(_ rest: Int) -> [(Int, Float)] { [(150, 1), (120, 0), (150, 1), (120, 0), (150, 1), (rest, 0)] }
+        let dashes: [(Int, Float)] = [(450, 1), (150, 0), (450, 1), (150, 0), (450, 1), (300, 0)]
+        return switch self {
+        case .sos: dots(300) + dashes + dots(1000)
+        case .pulse: [(600, 0.8), (400, 0)]
+        case .heartbeat: [(90, 1), (110, 0), (140, 0.7), (1000, 0)]
+        case .rising: buzz([0.25, 0.5, 0.75, 1])
+        case .falling: buzz([1, 0.75, 0.5, 0.25])
+        case .double: [(400, 0.85), (250, 0), (400, 0.85), (1200, 0)]
+        case .tap: [(60, 0.7), (1940, 0)]
+        case .off: []
+        }
+    }
+
+    static func usual(_ type: AlarmType) -> Feel {
+        switch type {
+        case .urgentLow: .sos
+        case .low: .pulse
+        case .goingLow: .rising
+        case .high: .heartbeat
+        case .signalLoss: .tap
+        case .fallingFast: .falling
+        case .risingFast: .double
+        }
+    }
+    /// What an alarm may be set to: urgent low always vibrates.
+    static func choices(_ type: AlarmType) -> [Feel] { type == .urgentLow ? allCases.filter { $0 != .off } : allCases }
+    static func of(_ type: AlarmType, _ prefs: Prefs) -> Feel { prefs.haptics[type.rawValue].flatMap(Feel.init) ?? usual(type) }
+}
+
+/// Plays a pattern over and over until told to stop. No haptics on this phone, or an error: the sound carries on alone.
+final class Feeler {
+    private var engine: CHHapticEngine?
+    private var player: CHHapticAdvancedPatternPlayer?
+
+    func start(_ feel: Feel, loop: Bool = true) {
+        stop()
+        let steps = feel.steps
+        guard !steps.isEmpty, CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
+        var at = 0.0, events: [CHHapticEvent] = []
+        for (ms, strength) in steps {
+            let long = Double(ms) / 1000
+            if strength > 0 { events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: [CHHapticEventParameter(parameterID: .hapticIntensity, value: strength), CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.5)], relativeTime: at, duration: long)) }
+            at += long
+        }
+        do {
+            let engine = try CHHapticEngine()
+            try engine.start()
+            let player = try engine.makeAdvancedPlayer(with: CHHapticPattern(events: events, parameters: []))
+            player.loopEnabled = loop
+            player.loopEnd = at
+            try player.start(atTime: 0)
+            (self.engine, self.player) = (engine, player)
+        } catch {}
+    }
+
+    func stop() {
+        try? player?.stop(atTime: 0)
+        engine?.stop()
+        (engine, player) = (nil, nil)
+    }
 }

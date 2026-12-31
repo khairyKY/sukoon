@@ -161,10 +161,10 @@ public enum GlucoseMetrics {
         let sorted = readings.sorted { $0.timestamp < $1.timestamp }
         guard let last = sorted.last else { return .steady }
         let target = last.timestamp.addingTimeInterval(-15 * 60)
-        let reference = sorted.dropLast().min {
-            abs(floor(target.timeIntervalSince($0.timestamp) * 1_000)) <
-                abs(floor(target.timeIntervalSince($1.timestamp) * 1_000))
+        func distance(_ reading: GlucoseSample) -> Double {
+            abs((target.timeIntervalSince(reading.timestamp) * 1_000).rounded(.towardZero))
         }
+        let reference = sorted.dropLast().min { distance($0) < distance($1) }
         guard let reference else { return .steady }
         let minutes = floor(last.timestamp.timeIntervalSince(reference.timestamp) * 1_000) / 60_000
         guard minutes > 0 else { return .steady }
@@ -205,7 +205,7 @@ public enum FingerPricks {
     public static func asReading(_ p: Prick) -> Reading { Reading(at: p.at, mgDl: p.mgDl, trend: Reading.fingerPrick) }
 
     public static func of(_ events: [LogEntry]) -> [Prick] {
-        events.compactMap { entry in
+        events.compactMap { entry -> Prick? in
             guard entry.kind == .fingerstick, let value = entry.value else { return nil }
             return Prick(at: entry.at, mgDl: roundToInt(value), finger: entry.site)
         }.sorted { $0.at < $1.at }
@@ -397,7 +397,7 @@ public enum DayTotals {
     public static func step(seen: [Double], now: [Double]) -> Step {
         let added = zip(now, seen).map { max(0, $0 - $1) }
         let removed = zip(now, seen).map { max(0, $1 - $0) }
-        let meal = added[carbs] >= 1 || added[kcal] >= 20 ? added : nil
+        let meal: [Double]? = added[carbs] >= 1 || added[kcal] >= 20 ? added : nil
         return Step(meal: meal, removed: removed.contains { $0 > 0.05 } ? removed : nil,
                     seen: meal != nil ? now : zip(now, seen).map { min($0, $1) })
     }
@@ -408,9 +408,9 @@ public enum DayTotals {
         var result: [[Double]?] = []
         for meal in meals.reversed() {
             let after = meal.enumerated().map { i, amount in
-                let taken = min(amount, left[i])
-                left[i] -= taken
-                return amount - taken
+                let remaining = amount - min(amount, left[i])
+                left[i] -= amount - remaining
+                return remaining
             }
             result.append(after[carbs] > 0.05 || after[kcal] > 1 ? after : nil)
         }

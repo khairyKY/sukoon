@@ -170,13 +170,14 @@ actor Cloud {
 
     // MARK: requests
 
-    private func get<T: Decodable>(_ path: String) async throws -> T { try JSONDecoder().decode(T.self, from: await rest(path)) }
+    func get<T: Decodable>(_ path: String) async throws -> T { try JSONDecoder().decode(T.self, from: await rest(path)) }
 
-    private func rest(_ path: String, body: [String: Any]? = nil) async throws -> Data {
-        try await send("rest/v1/" + path, body: body, token: current().access)
+    /// Reads; posts when there is a body, or uses the method given.
+    func rest(_ path: String, body: [String: Any]? = nil, method: String? = nil) async throws -> Data {
+        try await send("rest/v1/" + path, body: body, method: method, token: current().access)
     }
 
-    private func send(_ path: String, body: [String: Any]? = nil, token: String? = nil) async throws -> Data {
+    private func send(_ path: String, body: [String: Any]? = nil, method: String? = nil, token: String? = nil) async throws -> Data {
         guard let url = URL(string: Self.base.absoluteString + "/" + path) else { throw Problem.refused("address") }
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue(Self.key, forHTTPHeaderField: "apikey")
@@ -186,6 +187,7 @@ actor Cloud {
             request.httpMethod = "POST"
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
+        if let method { request.httpMethod = method }
         return try await Self.load(request)
     }
 

@@ -215,15 +215,24 @@ final class AppModel: ObservableObject {
         if !result.cleared.isEmpty { alarms.silence() }
         if alarmState.activeSince[.urgentLow] == nil || !feed.isFresh(now: now) { urgentOnScreen = false } // an old number is nothing to act on
         if let worst = result.fire.max(by: { $0.type.soundRank < $1.type.soundRank }) {
-            if !alarms.ring(worst.type) { result.fire.forEach { alarmState.lastAlertAt[$0.type] = before.lastAlertAt[$0.type] } } // no sound: again in 15 seconds
+            let rang = alarms.ring(worst.type, prefs)
+            if own { remember(worst, rang: rang) }
+            if !rang { result.fire.forEach { alarmState.lastAlertAt[$0.type] = before.lastAlertAt[$0.type] } } // no sound: again in 15 seconds
             if worst.type.loud { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
             if worst.type == .urgentLow, own { urgentOnScreen = true }
         }
     }
 
+    /// What rang here, for the list under Alarms. Playing a sound is all this knows: not whether you heard it.
+    private func remember(_ alert: SukoonCore.Alert, rang: Bool) {
+        let entry = AlarmLog.Entry(at: now, type: alert.type, kind: .fired, mgDl: alert.mgDl, sounded: rang, screen: alert.type == .urgentLow)
+        defaults.set(AlarmLog.add(entry, to: alarmLog).map(AlarmLog.encode), forKey: "alarmLog")
+    }
+    var alarmLog: [AlarmLog.Entry] { (defaults.stringArray(forKey: "alarmLog") ?? []).compactMap(AlarmLog.decode) }
+
     func snooze() {
         for type in alarmState.activeSince.keys where [.urgentLow, .low, .goingLow].contains(type) {
-            alarmState = AlarmEngine.snooze(alarmState, type, minutes: 15, now: Date()) // the engine keeps urgent low at 5
+            alarmState = AlarmEngine.snooze(alarmState, type, minutes: prefs.alarms.lowSnoozeMinutes, now: Date()) // the engine keeps urgent low at 5
         }
         alarms.silence()
         urgentOnScreen = false

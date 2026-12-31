@@ -73,7 +73,11 @@ public enum Modes {
 
     public static func alarmSettings(_ base: AlarmSettings, _ m: ActiveModes) -> AlarmSettings {
         var settings = base
-        let lowLine: Int? = m.workingOut ? WORKOUT_LOW : m.mealWatchUntil != nil ? MEAL_WATCH_LOW : m.nightWatch ? NIGHT_LOW : nil
+        let lowLine: Int?
+        if m.workingOut { lowLine = WORKOUT_LOW }
+        else if m.mealWatchUntil != nil { lowLine = MEAL_WATCH_LOW }
+        else if m.nightWatch { lowLine = NIGHT_LOW }
+        else { lowLine = nil }
         if let lowLine {
             settings.lowEnabled = true
             settings.low = max(settings.low, lowLine)
@@ -384,17 +388,34 @@ public enum Goals {
 
 /// Collects the values for the last workout's ledger row.
 public enum GymLog {
+    public struct Meal: Equatable, Sendable {
+        public let at: Date
+        public let note: String?
+        public let grams: Int?
+
+        public init(at: Date, note: String?, grams: Int?) {
+            self.at = at; self.note = note; self.grams = grams
+        }
+    }
+
+    public struct Rapid: Equatable, Sendable {
+        public let at: Date
+        public let units: Double
+
+        public init(at: Date, units: Double) { self.at = at; self.units = units }
+    }
+
     public struct Line: Equatable, Sendable {
         public let at: Date
         public let session: String?
         public let minutes: Int
-        public let meal: LogEntry?
-        public let rapid: LogEntry?
+        public let meal: Meal?
+        public let rapid: Rapid?
         public let before: Int?
         public let after: Int?
         public let twoHoursAfter: Int?
 
-        public init(at: Date, session: String?, minutes: Int, meal: LogEntry?, rapid: LogEntry?,
+        public init(at: Date, session: String?, minutes: Int, meal: Meal?, rapid: Rapid?,
                     before: Int?, after: Int?, twoHoursAfter: Int?) {
             self.at = at; self.session = session; self.minutes = minutes; self.meal = meal; self.rapid = rapid
             self.before = before; self.after = after; self.twoHoursAfter = twoHoursAfter
@@ -416,8 +437,18 @@ public enum GymLog {
             guard let nearest, abs(nearest.at.timeIntervalSince(t)) <= 15 * 60 else { return nil }
             return nearest.mgDl
         }
-        let session = workout.note.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0.lowercased() }
-        return Line(at: start, session: session, minutes: minutes, meal: before(.carb), rapid: before(.insulin),
+        func nonBlank(_ note: String?) -> String? {
+            guard let note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return note
+        }
+        let session = nonBlank(workout.note)?.lowercased()
+        let meal = before(.carb).map { entry in
+            let note = nonBlank(entry.note)
+            let grams = note == nil ? entry.value.map { Int($0.rounded(.toNearestOrAwayFromZero)) } : nil
+            return Meal(at: entry.at, note: note, grams: grams)
+        }
+        let rapid = before(.insulin).map { Rapid(at: $0.at, units: $0.value ?? 0) }
+        return Line(at: start, session: session, minutes: minutes, meal: meal, rapid: rapid,
                     before: at(start), after: at(end), twoHoursAfter: at(end.addingTimeInterval(2 * 3600)))
     }
 }

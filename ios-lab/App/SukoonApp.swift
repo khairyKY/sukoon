@@ -47,7 +47,7 @@ enum Place: Hashable {
 /// What can lie over the tabs.
 enum AppSheet: Identifiable, Hashable {
     case choose, today, arrange, stats
-    case add(LogEntry.Kind), change(LogEntry), meal(LogEntry)
+    case add(LogEntry.Kind), again(LogEntry), change(LogEntry), meal(LogEntry)
     /// Insulin for a meal already in the logbook.
     case insulinFor(LogEntry)
     var id: Self { self }
@@ -84,6 +84,7 @@ struct Tabs: View {
                 case .stats: StatsSheet()
                 case .add(let kind): EntryView(kind)
                 case .change(let entry): EntryView(changing: entry)
+                case .again(let entry): EntryView(again: entry)
                 case .insulinFor(let meal): EntryView(insulinFor: meal)
                 case .meal(let entry): MealView(id: entry.id)
                 }
@@ -138,6 +139,8 @@ struct PlaceView: View {
         case .people: PeopleView()
         case .sensorTest: SensorTestView().environment(\.layoutDirection, .leftToRight)
         case .log: ConnectionLogView()
+        case .goals: GoalsView()
+        case .appearance: AppearanceView()
         default: Page(title: "Soon", bar: false) { EmptyView() }
         }
     }

@@ -1,172 +1,500 @@
 import SukoonCore
 import SwiftUI
 
-struct AddView: View {
-    private enum What: Hashable { case meal, insulin, prick, workout }
-    private enum Field { case first, second }
+extension LogEntry.Kind {
+    var label: String {
+        switch self {
+        case .carb: S("logbook_type_carb")
+        case .insulin: S("logbook_type_insulin")
+        case .basal: S("logbook_type_basal")
+        case .fingerstick: S("logbook_type_fingerstick")
+        case .activity: S("logbook_type_activity")
+        case .note: S("logbook_type_note")
+        case .ketone: S("logbook_type_ketone")
+        case .weight: S("logbook_type_weight")
+        }
+    }
+    var icon: String {
+        switch self {
+        case .carb: "ic_food"
+        case .insulin: "ic_insulin"
+        case .basal: "ic_moon"
+        case .fingerstick, .ketone: "ic_drop"
+        case .activity: "ic_walk"
+        case .note: "ic_note"
+        case .weight: "ic_scale"
+        }
+    }
+    var tint: Color {
+        switch self {
+        case .carb: Look.green
+        case .insulin, .basal: Look.violet
+        case .fingerstick: Look.berry
+        case .activity: Look.leaf
+        case .ketone: Look.amber
+        case .note, .weight: Look.sub
+        }
+    }
+    var unit: String {
+        switch self {
+        case .carb: S("logbook_unit_grams").trimmingCharacters(in: .whitespaces)
+        case .insulin, .basal: S("logbook_unit_units").trimmingCharacters(in: .whitespaces)
+        case .fingerstick: S("home_unit_mgdl")
+        case .activity: S("logbook_unit_minutes").trimmingCharacters(in: .whitespaces)
+        case .ketone: "mmol/L"
+        case .weight: t("kg", "كجم", "كغ")
+        case .note: ""
+        }
+    }
+}
 
+extension LogEntry {
+    /// "64 g", "6.5 u".
+    var valueText: String { value.map { "\(amount($0)) \(kind.unit)" } ?? "" }
+}
+
+/// Add, step one: what's going on now, something to log again, and a tile per kind of entry.
+struct AddSheet: View {
+    @EnvironmentObject private var app: AppModel
+
+    var body: some View {
+        Sheet(title: S("logbook_sheet_title_new")) {
+            ContextPills(insulin: true)
+            if app.source.isMadeUp { SampleLogbook() }
+            if !usual.isEmpty {
+                Eyebrow(S("entry_usual"))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack { ForEach(usual) { meal in again(meal, "\(meal.note ?? "") · \(meal.valueText)") } }
+                }
+            }
+            if !repeats.isEmpty {
+                Eyebrow(S("entry_again"))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack { ForEach(repeats) { entry in again(entry, "\(entry.kind.label) \(entry.valueText)") } }
+                }
+            }
+            Eyebrow(S("entry_new"))
+            LazyVGrid(columns: Array(repeating: GridItem(spacing: 10), count: 3), spacing: 10) {
+                ForEach([LogEntry.Kind.carb, .insulin, .fingerstick, .basal, .activity, .note, .ketone, .weight], id: \.self, content: tile)
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    /// Meals you named more than once, the newest of each.
+    private var usual: [LogEntry] {
+        let named = app.mine.filter { $0.kind == .carb && !$0.treatment && !$0.summary && !($0.note ?? "").isEmpty }
+        return Dictionary(grouping: named) { $0.note! }.values.filter { $0.count > 1 }.sorted { $0.count > $1.count }.prefix(6).compactMap(\.last)
+    }
+    private var repeats: [LogEntry] {
+        var seen = Set<LogEntry.Kind>()
+        return app.mine.reversed().filter { [.carb, .insulin, .basal, .activity].contains($0.kind) && !$0.treatment && seen.insert($0.kind).inserted }.prefix(3).map { $0 }
+    }
+
+    /// Opens filled in; one more tap saves it.
+    private func again(_ entry: LogEntry, _ label: String) -> some View {
+        Button { app.sheet = .again(entry) } label: {
+            HStack(spacing: 7) { Icon(entry.kind.icon, 16).foregroundStyle(entry.kind.tint); Text(label).font(.subheadline.weight(.semibold)).lineLimit(1) }
+                .padding(.horizontal, 14).frame(minHeight: 44).background(Look.card, in: .capsule).contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func tile(_ kind: LogEntry.Kind) -> some View {
+        let main = kind == .carb
+        return Button { app.sheet = .add(kind) } label: {
+            VStack(spacing: 10) {
+                Icon(kind.icon, 28).foregroundStyle(main ? .white : kind.tint)
+                Text(kind.label).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, 6).padding(.vertical, 14).frame(maxWidth: .infinity, minHeight: 100).background(main ? Look.greenFill : Look.card, in: .rect(cornerRadius: 20)).foregroundStyle(main ? .white : Look.ink).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct SampleLogbook: View {
+    var body: some View { Notice(t("Sample data. This goes in the sample logbook.", "بيانات تجريبية. ده هيتسجّل في السجل التجريبي.", "بيانات تجريبية. سيُسجَّل هذا في السجل التجريبي."), fill: Look.sampleFill, ink: .white) }
+}
+
+/// The glucose now and, before a dose, the insulin still working.
+struct ContextPills: View {
+    @EnvironmentObject private var app: AppModel
+    var insulin = false
+    var body: some View {
+        let reading = app.own && !app.source.isMadeUp && app.feed.isFresh(now: app.now) ? app.feed.readings.last : nil
+        let working = insulin && !app.source.isMadeUp ? app.insulinWorking : 0
+        if reading != nil || working >= 0.05 {
+            Flow {
+                if let reading {
+                    HStack(spacing: 5) { Text("\(reading.mgDl)").bold(); TrendArrow(trend: app.feed.trend(now: app.now), size: 14); Text(S("entry_now_suffix")) }
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Level(reading.mgDl).color).padding(.horizontal, 12).frame(minHeight: 28).background(Look.card, in: .capsule).accessibilityElement(children: .combine)
+                }
+                if working >= 0.05 { Tag(S("entry_iob_pill", String(format: "%.1f", working)), fill: Look.notice, ink: Look.noticeInk) }
+            }
+        }
+    }
+}
+
+/// One amount box: decimals or whole numbers, how many digits, and its one-tap amounts.
+enum AmountField: Hashable {
+    case main(LogEntry.Kind), rapid, fiber, protein, fat, kcal
+
+    var decimals: Bool { switch self { case .rapid, .main(.insulin), .main(.basal), .main(.ketone), .main(.weight): true; default: false } }
+    var digits: Int { switch self { case .rapid, .main(.insulin): 2; case .main(.ketone): 1; case .kcal: 4; default: 3 } }
+    var quick: [Int] {
+        switch self {
+        case .main(.carb): [15, 30, 45, 60, 75]
+        case .rapid, .main(.insulin): [1, 2, 3, 4, 6]
+        case .main(.basal): [10, 14, 18, 22]
+        case .main(.activity): [15, 30, 45, 60]
+        default: []
+        }
+    }
+    var isDose: Bool { self == .rapid || self == .main(.insulin) || self == .main(.basal) }
+}
+
+/// Add or edit, step two: the amount on a big pad. A meal takes its rapid insulin on the same screen.
+/// Nothing here works out or fills in a dose: every unit is typed.
+struct EntryView: View {
     @EnvironmentObject private var app: AppModel
     @Environment(\.dismiss) private var dismiss
-    @State private var what = What.meal
-    @State private var field = Field.first
-    @State private var first = ""
-    @State private var second = ""
+
+    private let kind: LogEntry.Kind
+    private let old: LogEntry?
+    private let meal: LogEntry?
+    @State private var values: [AmountField: String] = [:]
+    @State private var active: AmountField?
+    @State private var note = ""
+    @State private var site: String?
+    @State private var siteOpen = false
+    @State private var treatment = false
     @State private var before = 0
-    @State private var longActing = false
     @State private var at = Date()
-    @State private var timeChosen = false
+    @State private var ago: Int? = 0
+    @State private var more = false
     @State private var sure = false
     @State private var failed = false
     @State private var lowPrick = false
-    private let old: LogEntry?
+    @State private var askDelete = false
+    @FocusState private var typing: Bool
 
-    /// Nil adds something new; an entry opens it to change.
-    init(changing old: LogEntry? = nil) {
-        self.old = old
-        guard let old, let kind = Self.what(old) else { return }
-        _what = State(initialValue: kind)
-        _first = State(initialValue: amount(old.value ?? 0))
-        _longActing = State(initialValue: old.kind == .basal)
-        _at = State(initialValue: old.at)
-        _timeChosen = State(initialValue: true)
+    /// A new entry of one kind.
+    init(_ kind: LogEntry.Kind) {
+        self.kind = kind; old = nil; meal = nil
+        _active = State(initialValue: kind == .note ? nil : .main(kind))
     }
 
-    static func canChange(_ entry: LogEntry) -> Bool { what(entry) != nil }
-    private static func what(_ entry: LogEntry) -> What? {
-        switch entry.kind {
-        case .carb: .meal
-        case .insulin, .basal: .insulin
-        case .fingerstick: .prick
-        case .activity: .workout
-        case .note, .ketone, .weight: nil
-        }
+    /// The same again, filled in, at the time now.
+    init(again entry: LogEntry) {
+        kind = entry.kind; old = nil; meal = nil
+        _values = State(initialValue: Self.values(entry))
+        _note = State(initialValue: entry.note ?? "")
+        // A repeated dose already has its amount: straight to where it goes.
+        let dose = entry.kind == .insulin || entry.kind == .basal
+        _active = State(initialValue: dose ? nil : .main(entry.kind))
+        _siteOpen = State(initialValue: dose)
+    }
+
+    /// Rapid insulin for a meal that's already in the logbook.
+    init(insulinFor meal: LogEntry) {
+        kind = .insulin; old = nil; self.meal = meal
+        _active = State(initialValue: .main(.insulin))
+    }
+
+    init(changing entry: LogEntry) {
+        kind = entry.kind; old = entry; meal = nil
+        _values = State(initialValue: Self.values(entry))
+        _note = State(initialValue: entry.note ?? "")
+        _site = State(initialValue: entry.site)
+        _treatment = State(initialValue: entry.treatment)
+        _at = State(initialValue: entry.at)
+        _ago = State(initialValue: nil)
+        _more = State(initialValue: entry.fiber != nil || entry.protein != nil || entry.fat != nil || entry.kcal != nil || entry.note != nil)
+        _active = State(initialValue: entry.kind == .note ? nil : .main(entry.kind))
+    }
+
+    private static func values(_ entry: LogEntry) -> [AmountField: String] {
+        let all: [(AmountField, Double?)] = [(.main(entry.kind), entry.value), (.fiber, entry.fiber), (.protein, entry.protein), (.fat, entry.fat), (.kcal, entry.kcal)]
+        // Plain digits, whatever the app's language: this is what the pad edits.
+        return Dictionary(uniqueKeysWithValues: all.compactMap { field, x in x.map { (field, $0 == $0.rounded() ? "\(Int($0))" : "\(($0 * 100).rounded() / 100)") } })
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Button { dismiss() } label: { Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44).background(Look.card, in: .circle) }
-                    .accessibilityLabel(t("Close", "اقفل", "إغلاق"))
-                Spacer()
-                Text(old == nil ? t("Add", "ضيف", "إضافة") : t("Change", "عدّل", "تعديل")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                Spacer()
-                if timeChosen {
-                    DatePicker("", selection: $at, in: min(old?.at ?? .distantFuture, Date().addingTimeInterval(-7 * 86_400))...max(old?.at ?? .distantPast, Date())).labelsHidden()
-                } else {
-                    Button(t("Now", "دلوقتي", "الآن")) { at = Date(); timeChosen = true }.font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 44).background(Look.card, in: .capsule)
-                        .accessibilityHint(t("Choose another time", "اختار وقت تاني", "اختيار وقت آخر"))
+        VStack(spacing: 0) {
+            top
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if app.source.isMadeUp { SampleLogbook() }
+                    if old == nil { ContextPills(insulin: kind == .insulin || kind == .carb) }
+                    if kind == .carb {
+                        Switch(S("entry_treating_low"), sub: S("entry_treating_low_body"), on: $treatment)
+                            .background(treatment ? Look.lowCard : Look.card, in: .rect(cornerRadius: 20))
+                    }
+                    if kind == .basal, old == nil { alreadyTaken }
+                    if let meal { mealCard(meal) }
+                    boxes
+                    if kind == .activity { ActivityPanel(note: $note) }
+                    if kind == .carb, old == nil, value(.rapid) != nil || active == .rapid { whenTaken }
+                    if let active, !active.quick.isEmpty { quick(active) }
+                    if dosing { WherePanel(kind: .injection, site: $site, open: $siteOpen, suggested: suggestedSite, lastUsed: lastUsed) }
+                    if kind == .fingerstick { WherePanel(kind: .finger, site: $site, open: $siteOpen, suggested: suggestedSite, lastUsed: lastUsed) }
+                    if kind == .carb { details }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            VStack(spacing: 10) {
+                if let active, !typing { pad(active) }
+                HStack(spacing: 8) {
+                    if old != nil { Button(S("logbook_delete")) { askDelete = true }.font(.body.weight(.semibold)).foregroundStyle(Look.red).padding(.horizontal, 12).frame(minHeight: 54) }
+                    Button(saveLabel) { bigDose ? (sure = true) : save() }.buttonStyle(BigButton()).disabled(!valid)
                 }
             }
-            .buttonStyle(.plain)
-            if old == nil { Chips(options: [(What.meal, t("Meal", "وجبة")), (.insulin, t("Insulin", "أنسولين", "الأنسولين")), (.prick, t("Finger-prick", "قياس صباع", "وخز الإصبع")), (.workout, t("Workout", "تمرين"))], chosen: $what) }
-            if app.source.isMadeUp { Notice(t("Sample data. This goes in the sample logbook.", "بيانات تجريبية. ده هيتسجّل في السجل التجريبي.", "بيانات تجريبية. سيُسجَّل هذا في السجل التجريبي."), fill: Look.sampleFill, ink: .white) }
-            else if what == .meal || what == .insulin, app.insulinWorking >= 0.05, let newest = app.entries.last(where: { $0.kind == .insulin && $0.at <= app.now }) {
-                Notice(t("\(amount(app.insulinWorking)) u still working. The last was at \(time(newest.at)), logged here.", "لسه فيه \(amount(app.insulinWorking)) وحدة شغّالة. آخر جرعة الساعة \(time(newest.at))، متسجّلة هنا.", "ما زالت \(amount(app.insulinWorking)) وحدة تعمل. آخر جرعة الساعة \(time(newest.at))، مسجّلة هنا."), fill: Look.notice, ink: Look.noticeInk)
-            }
-            HStack(spacing: 10) {
-                switch what {
-                case .meal:
-                    box(t("Carbs", "كارب", "الكربوهيدرات"), first, t("g", "جم", "غ"), .first)
-                    if old == nil { box(t("Rapid insulin", "أنسولين سريع"), second, t("u", "وحدة"), .second) }
-                case .insulin: box(longActing ? t("Long-acting", "طويل المفعول") : t("Rapid insulin", "أنسولين سريع"), first, t("u", "وحدة"), .first)
-                case .prick: box(t("Meter", "الجهاز", "جهاز القياس"), first, "mg/dL", .first)
-                case .workout: box(t("Workout", "تمرين"), first, t("min", "دقيقة"), .first)
-                }
-            }
-            if what == .meal, !second.isEmpty {
-                Text(t("When did you take the insulin?", "خدت الأنسولين إمتى؟", "متى أخذت الأنسولين؟")).font(.subheadline.weight(.semibold)).foregroundStyle(Look.sub).frame(maxWidth: .infinity, alignment: .leading)
-                Chips(options: [(0, t("With it", "معاها", "معها")), (10, t("10 min before", "قبلها بـ١٠ دقايق", "قبلها بـ١٠ دقائق")), (20, t("20 min before", "قبلها بـ٢٠ دقيقة", "قبلها بـ٢٠ دقيقة"))], chosen: $before)
-            }
-            if what == .insulin { Chips(options: [(false, t("Rapid", "سريع")), (true, t("Long-acting", "طويل المفعول"))], chosen: $longActing) }
-            Spacer(minLength: 0)
-            keypad
-            Button(saveLabel) { bigDose ? (sure = true) : save() }.buttonStyle(BigButton(height: 58)).disabled(entries.isEmpty || !entries.allSatisfy(\.isValid))
+            .padding(.horizontal, 16).padding(.vertical, 10)
         }
-        .padding(16).foregroundStyle(Look.ink).background(Look.paper)
-        .onChange(of: what) { first = ""; second = ""; field = .first; before = 0; longActing = false }
-        .alert(t("Is \(amount(units)) u right?", "\(amount(units)) وحدة صح؟", "هل \(amount(units)) وحدة صحيحة؟"), isPresented: $sure) {
+        .foregroundStyle(Look.ink).background(Look.paper).tint(Look.green).presentationDetents([.large])
+        .onAppear { if old == nil, kind == .carb, app.own, !app.source.isMadeUp, app.feed.isFresh(now: app.now), let now = app.feed.readings.last?.mgDl, now < 70 { treatment = true } }
+        .onChange(of: siteOpen) { if siteOpen, mainDose != nil || kind == .fingerstick && valid { active = nil } }
+        .alert(t("Is \(amount(biggest)) u right?", "\(amount(biggest)) وحدة صح؟", "هل \(amount(biggest)) وحدة صحيحة؟"), isPresented: $sure) {
             Button(t("Yes, save it", "أيوه، احفظ", "نعم، احفظ"), action: save)
             Button(t("Change it", "عدّلها"), role: .cancel) {}
         }
-        .alert(t("It wasn't saved", "متحفظش", "لم يُحفظ"), isPresented: $failed) { Button(t("OK", "تمام", "حسنًا")) {} } message: { Text(t("Nothing was added to the logbook. Try again.", "مفيش حاجة اتضافت للسجل. جرّب تاني.", "لم يُضف شيء إلى السجل. حاول مجددًا.")) }
+        .alert(t("It wasn't saved", "متحفظش", "لم يُحفظ"), isPresented: $failed) { Button(t("OK", "تمام", "حسنًا")) {} } message: { Text(t("Nothing in the logbook changed. Try again.", "مفيش حاجة اتغيرت في السجل. جرّب تاني.", "لم يتغير شيء في السجل. حاول مجددًا.")) }
         .alert(t("Saved. You're under 70.", "اتحفظ. إنت تحت ٧٠.", "حُفظ. سكرك تحت ٧٠."), isPresented: $lowPrick) { Button(t("OK", "تمام", "حسنًا")) { dismiss() } } message: {
             Text(t("Have 15 g of fast carbs now, then check again in 15 minutes.", "خد ١٥ جرام سكريات سريعة دلوقتي، وافحص تاني بعد ١٥ دقيقة.", "تناول ١٥ غرامًا من السكريات السريعة الآن، ثم افحص مجددًا بعد ١٥ دقيقة."))
         }
+        .confirmationDialog(t("Delete this from the logbook?", "تمسح ده من السجل؟", "حذف هذا من السجل؟"), isPresented: $askDelete, titleVisibility: .visible) {
+            Button(S("logbook_delete"), role: .destructive) { if let old { if app.delete(old) { dismiss() } else { failed = true } } }
+        }
     }
 
-    private func box(_ title: String, _ value: String, _ unit: String, _ mine: Field) -> some View {
-        Button { field = mine } label: {
+    // MARK: parts
+
+    private var top: some View {
+        HStack(spacing: 10) {
+            RoundButton(icon: "ic_close", label: S("entry_close")) { dismiss() }
+            Text(meal.map { S("entry_insulin_for", $0.note ?? S("logbook_type_carb")) } ?? kind.label).font(Look.serif(26, .title2)).lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Menu {
+                ForEach([0, 15, 30, 60], id: \.self) { m in Button(m == 0 ? S("logbook_when_now") : SP("logbook_when_ago", m)) { ago = m } }
+                Button(S("logbook_when_pick")) { at = when; ago = nil }
+            } label: {
+                HStack(spacing: 6) { Icon("ic_clock", 16); Text(ago.map { $0 == 0 ? S("logbook_when_now") : SP("logbook_when_ago", $0) } ?? time(at)).font(.subheadline.weight(.semibold)).lineLimit(1) }
+                    .padding(.horizontal, 14).frame(minHeight: 44).background(Look.card, in: .capsule)
+            }
+            .foregroundStyle(Look.ink)
+        }
+        .padding(.horizontal, 16).padding(.top, 18)
+    }
+
+    @ViewBuilder private var boxes: some View {
+        if ago == nil {
+            // From a week back (or the entry's own day) up to now.
+            DatePicker(S("logbook_when_pick"), selection: $at, in: min(old?.at ?? .distantFuture, Date().addingTimeInterval(-7 * 86_400))...max(old?.at ?? .distantPast, Date()))
+                .padding(.horizontal, 16).padding(.vertical, 6).background(Look.card, in: .rect(cornerRadius: 20))
+        }
+        if kind == .note { words(S("logbook_note_hint"), lines: 4...10) }
+        else {
+            HStack(spacing: 10) {
+                box(.main(kind), kind == .carb ? S("entry_carbs") : kind == .fingerstick ? S("entry_meter") : kind == .activity ? S("entry_minutes") : kind.label, kind.unit)
+                if kind == .carb, old == nil { box(.rapid, S("logbook_type_insulin"), LogEntry.Kind.insulin.unit) }
+            }
+        }
+        if kind == .fingerstick, old == nil, !app.source.isMadeUp, app.own, app.feed.isFresh(now: app.now), let now = app.feed.readings.last, now.trend != Reading.fingerPrick {
+            SmallNote(S("entry_sensor_now", "\(now.mgDl)"))
+        }
+    }
+
+    private func box(_ field: AmountField, _ title: String, _ unit: String, small: Bool = false) -> some View {
+        let text = values[field] ?? ""
+        return Button { typing = false; active = field } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Look.sub)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(value.isEmpty ? "–" : value).font(.system(size: 42, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.5)
-                    Text(unit).foregroundStyle(Look.sub)
+                Text(title).font(.caption.weight(.semibold)).foregroundStyle(Look.sub).lineLimit(1).minimumScaleFactor(0.7)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(text.isEmpty ? "0" : text).font(small ? Look.figure(24) : Look.number(46)).lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(text.isEmpty ? Look.sub.opacity(0.5) : Look.ink)
+                    Text(unit).font(small ? .caption : .body).foregroundStyle(Look.sub).lineLimit(1)
                 }
             }
-            .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Look.card, in: .rect(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22).stroke(field == mine ? Look.plusFill : .clear, lineWidth: 2))
+            .padding(small ? 10 : 14).frame(maxWidth: .infinity, alignment: .leading).background(Look.card, in: .rect(cornerRadius: small ? 16 : 22))
+            .overlay(RoundedRectangle(cornerRadius: small ? 16 : 22).stroke(active == field ? Look.plusFill : .clear, lineWidth: 2))
         }
-        .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(field == mine ? .isSelected : [])
+        .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(active == field ? .isSelected : [])
     }
 
-    private var keypad: some View {
+    private func words(_ hint: String, lines: ClosedRange<Int>) -> some View {
+        TextField(hint, text: $note, axis: .vertical).lineLimit(lines).focused($typing).padding(16).background(Look.card, in: .rect(cornerRadius: 20))
+    }
+
+    /// Under 8 hours since the last long-acting: the double-dose guard.
+    @ViewBuilder private var alreadyTaken: some View {
+        if let last = app.mine.last(where: { $0.kind == .basal }), app.now.timeIntervalSince(last.at) < 8 * 3600, let units = last.value {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(S("basal_already_title", amount(units), time(last.at))).font(.subheadline.weight(.semibold)).foregroundStyle(Look.noticeInk)
+                Text(S("basal_already_body")).font(.footnote)
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Look.notice, in: .rect(cornerRadius: 18))
+        }
+    }
+
+    private func mealCard(_ meal: LogEntry) -> some View {
+        Card {
+            Text(meal.note ?? S("logbook_type_carb")).font(.body.weight(.semibold))
+            Text("\(meal.valueText) · \(time(meal.at))").font(.subheadline).foregroundStyle(Look.sub)
+            if InsightEngine.richMeal(fat: meal.fat, protein: meal.protein) { Text(S("entry_slow_meal")).font(.footnote).foregroundStyle(Look.sub).padding(.top, 6) }
+        }
+    }
+
+    /// Before the meal, with it, or after it when it was forgotten.
+    private var whenTaken: some View {
+        Flow {
+            ForEach([20, 10, 0, -15, -30, -60], id: \.self) { m in
+                Button { before = m } label: { Pill(m > 0 ? S("logbook_prebolus_min", m) : m == 0 ? S("logbook_prebolus_with") : S("entry_dose_after", -m), on: before == m) }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func quick(_ field: AmountField) -> some View {
+        HStack(spacing: 8) {
+            ForEach(field.quick, id: \.self) { n in
+                Button {
+                    values[field] = "\(n)"
+                    // A one-tap dose is a whole dose: on to where it goes.
+                    if field.isDose { active = nil; siteOpen = true }
+                } label: { Text("\(n)").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44).background(Look.card, in: .capsule).contentShape(.capsule) }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var details: some View {
+        Button { more.toggle() } label: {
+            HStack { Text(S("entry_more")).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading); Spacer(); Image(systemName: more ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold)) }
+                .foregroundStyle(Look.green).padding(.horizontal, 4).frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        if more {
+            words(S("entry_name"), lines: 1...3)
+            HStack(spacing: 8) {
+                box(.fiber, S("entry_fiber"), LogEntry.Kind.carb.unit, small: true)
+                box(.protein, S("entry_protein"), LogEntry.Kind.carb.unit, small: true)
+                box(.fat, S("entry_fat"), LogEntry.Kind.carb.unit, small: true)
+                box(.kcal, S("entry_energy"), S("entry_unit_kcal"), small: true)
+            }
+        }
+    }
+
+    private func pad(_ field: AmountField) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: 3), spacing: 8) {
-            ForEach(["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"], id: \.self) { key in
-                Button { press(key) } label: {
-                    Group { if key == "⌫" { Image(systemName: "delete.left") } else { Text(key) } }
-                        .font(.title2.weight(.medium)).frame(maxWidth: .infinity, minHeight: 54).background(Look.card, in: .rect(cornerRadius: 16))
+            ForEach(["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "x"], id: \.self) { key in
+                Button { press(key, field) } label: {
+                    Group { if key == "x" { Icon("ic_backspace", 24) } else { Text(key).font(Look.figure(25)) } }
+                        .frame(maxWidth: .infinity, minHeight: 50).background(Look.card, in: .rect(cornerRadius: 16)).contentShape(.rect)
                 }
-                .accessibilityLabel(key == "⌫" ? t("Delete", "امسح", "حذف") : key)
+                .disabled(key == "." && !field.decimals).opacity(key == "." && !field.decimals ? 0.35 : 1)
+                .accessibilityLabel(key == "x" ? S("logbook_delete") : key)
+                .simultaneousGesture(LongPressGesture().onEnded { _ in if key == "x" { values[field] = "" } })
             }
         }
-        .buttonStyle(.plain).environment(\.layoutDirection, .leftToRight)
+        .buttonStyle(.plain).environment(\.layoutDirection, .leftToRight).dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
-    private func press(_ key: String) {
-        var text = field == .first ? first : second
-        if key == "⌫" { _ = text.popLast() }
+    private func press(_ key: String, _ field: AmountField) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        var text = values[field] ?? ""
+        if key == "x" { _ = text.popLast() }
         else if key == "." { if !text.contains(".") { text += text.isEmpty ? "0." : "." } }
         else {
             if text == "0" { text = "" }
             let parts = text.split(separator: ".", omittingEmptySubsequences: false)
-            if parts.count == 2 ? parts[1].isEmpty : text.count < 3 { text += key }
+            if parts.count == 2 ? parts[1].isEmpty : text.count < field.digits { text += key }
         }
-        if field == .first { first = text } else { second = text }
+        values[field] = text
     }
+
+    // MARK: where it went
+
+    private var mainDose: Double? { kind == .carb ? value(.rapid) : kind == .insulin || kind == .basal ? value(.main(kind)) : nil }
+    private var dosing: Bool { kind == .insulin || kind == .basal || kind == .carb && old == nil && value(.rapid) != nil }
+    private var siteKind: LogEntry.Kind { kind == .carb ? .insulin : kind }
+    private var siteHistory: [LogEntry] { app.mine.filter { $0.id != old?.id } }
+    private func lastUsed(_ site: String) -> Date? { siteHistory.last { $0.kind == siteKind && $0.site == site }?.at }
+    /// The spot that has rested longest.
+    private var suggestedSite: String? { kind == .fingerstick ? FingerSites.next(siteHistory)?.rawValue : InjectionSites.next(siteHistory, type: siteKind)?.rawValue }
 
     // MARK: saving
 
+    private func value(_ field: AmountField) -> Double? { values[field].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil } }
+    private var when: Date { ago.map { Date().addingTimeInterval(Double(-$0 * 60)) } ?? min(at, max(Date(), old?.at ?? .distantPast)) }
+
     private var entries: [LogEntry] {
-        let when = timeChosen ? at : Date()
-        func one(_ kind: LogEntry.Kind, _ text: String, _ at: Date) -> LogEntry? { text.isEmpty ? nil : LogEntry(id: old?.id ?? UUID(), at: at, kind: kind, value: Double(text) ?? -1, note: old?.note) }
-        switch what {
-        case .meal: return [one(.carb, first, when), one(.insulin, second, when.addingTimeInterval(Double(-before * 60)))].compactMap { $0 }
-        case .insulin: return [one(longActing ? .basal : .insulin, first, when)].compactMap { $0 }
-        case .prick: return [one(.fingerstick, first, when)].compactMap { $0 }
-        case .workout: return [one(.activity, first, when)].compactMap { $0 }
-        }
+        let moment = when
+        var entry = old ?? LogEntry(at: moment, kind: kind)
+        entry.at = moment
+        entry.value = kind == .note ? nil : value(.main(kind))
+        let said = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        entry.note = said.isEmpty ? nil : said
+        if kind != .carb { entry.site = site }
+        if let meal { entry.mealId = meal.id }
+        guard kind == .carb else { return [entry] }
+        entry.treatment = treatment
+        entry.fiber = value(.fiber); entry.protein = value(.protein); entry.fat = value(.fat); entry.kcal = value(.kcal)
+        guard old == nil, let units = value(.rapid) else { return [entry] }
+        return [entry, LogEntry(at: min(moment.addingTimeInterval(Double(-before * 60)), Date()), kind: .insulin, value: units, site: site, mealId: entry.id)]
     }
-    private var units: Double { entries.filter { $0.kind == .insulin || $0.kind == .basal }.compactMap(\.value).max() ?? 0 }
+    private var valid: Bool { entries.allSatisfy(\.isValid) }
+    private var biggest: Double { entries.filter { $0.kind == .insulin || $0.kind == .basal }.compactMap(\.value).max() ?? 0 }
     /// 45 typed for 4.5: ask once.
     private var bigDose: Bool { entries.contains { $0.kind == .insulin && ($0.value ?? 0) >= 20 || $0.kind == .basal && ($0.value ?? 0) >= 50 } }
 
     private var saveLabel: String {
-        let parts = entries.map { e in
-            let v = amount(max(e.value ?? 0, 0))
-            return switch e.kind {
-            case .carb: t("\(v) g", "\(v) جم", "\(v) غ")
-            case .insulin, .basal: t("\(v) u", "\(v) وحدة")
-            case .activity: t("\(v) min", "\(v) دقيقة")
-            default: v
-            }
-        }
-        return parts.isEmpty ? t("Save", "احفظ") : t("Save ", "احفظ ") + parts.joined(separator: t(" and ", " و"))
+        if kind == .note { return S("entry_save") }
+        guard valid else { return S("entry_type_amount") }
+        if old != nil { return S("entry_save_changes") }
+        let main = value(.main(kind)) ?? 0
+        if let meal { return S("entry_add_to_meal", amount(main), meal.note ?? S("logbook_type_carb")) }
+        if kind == .carb, let units = value(.rapid) { return S("entry_save_meal_insulin", amount(main), amount(units)) }
+        return S("entry_save_amount", "\(amount(main)) \(kind.unit)")
     }
 
     private func save() {
         let new = entries
-        guard app.log(new) else { failed = true; return }
+        let said = new.map { $0.kind == .note ? $0.kind.label : $0.valueText }.joined(separator: " + ")
+        guard old == nil ? app.logged(new, said) : app.log(new) else { failed = true; return }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         if !app.source.isMadeUp, let prick = new.first(where: { $0.kind == .fingerstick }), (prick.value ?? 100) < 70, prick.at.timeIntervalSinceNow > -15 * 60 { lowPrick = true } else { dismiss() }
+    }
+}
+
+/// An activity: what and how hard, kept in its note as "Walk · Easy", and a word before starting.
+struct ActivityPanel: View {
+    @EnvironmentObject private var app: AppModel
+    @Binding var note: String
+
+    private let kinds = [S("workout_strength"), S("workout_walk"), S("workout_run"), S("workout_bike"), S("workout_swim"), S("workout_hiit"), S("workout_football"), S("workout_yoga"), S("workout_hike"), S("workout_other")]
+    private let efforts = [S("effort_easy"), S("effort_moderate"), S("effort_hard")]
+    private var parts: [String] { note.components(separatedBy: " · ") }
+    private var kind: String? { parts.first { kinds.contains($0) } }
+    private var effort: String? { parts.first { efforts.contains($0) } }
+    private func set(_ kind: String?, _ effort: String?) { note = [kind, effort].compactMap { $0 }.joined(separator: " · ") }
+
+    var body: some View {
+        Card(title: S("activity_what")) { choices(kinds, kind) { set($0, effort) } }
+        Card(title: S("activity_effort")) { choices(efforts, effort) { set(kind ?? kinds.last, $0) } }
+        if let advice { Notice(advice, fill: Look.notice, ink: Look.noticeInk) }
+    }
+
+    private func choices(_ all: [String], _ on: String?, _ pick: @escaping (String) -> Void) -> some View {
+        Flow { ForEach(all, id: \.self) { one in Button { pick(one) } label: { Pill(one, on: one == on) }.buttonStyle(.plain) } }
+    }
+
+    private var advice: String? {
+        guard app.own, !app.source.isMadeUp, app.feed.isFresh(now: app.now), let now = app.feed.readings.last?.mgDl else { return nil }
+        switch Modes.beforeWorkout(now, trend: app.feed.trend(now: app.now)) {
+        case .carbsAndWait?: return S("before_carbs_wait", now)
+        case .smallCarbs?: return S("before_small_carbs", now)
+        case .ketonesFirst?: return S("before_ketones", now)
+        case nil: return nil
+        }
     }
 }

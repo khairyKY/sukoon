@@ -38,6 +38,8 @@ for name, words in languages.items():
     text = json.dumps(words, ensure_ascii=False, sort_keys=True).replace("Health Connect", "Apple Health")
     (out / f"words-{name}.json").write_text(text, encoding="utf-8")
 
+shutil.copy(res.parent / "assets/dishes.json", out / "dishes.json")
+
 # Icons: Android's vector files as SVG, tinted where they are used.
 icons = out / "Icons.xcassets"
 shutil.rmtree(icons, ignore_errors=True)

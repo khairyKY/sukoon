@@ -42,7 +42,7 @@ public enum Insight: Equatable, Sendable {
     case nights(inRange: Int, nights: Int, withLows: Int)
     case carbDays(higherTir: Int, lowerTir: Int, splitGrams: Int, days: Int)
     case meterAgreement(checks: Int, agreeing: Int, meanDiffPercent: Int)
-    case rotation(site: String, count: Int, total: Int, longActing: Bool)
+    case rotation(site: InjectionSite, count: Int, total: Int, longActing: Bool)
     case lowsStory(LowsStory)
 
     /// Progress against the consensus glucose targets.
@@ -215,7 +215,7 @@ public enum InsightEngine {
         for slot in MealSlot.allCases { add(mealOutcomes(slot, meals.filter { $0.slot == slot })) }
         add(preBolus(meals))
         add(stacking(lows, events))
-        // Dose formulas and insulin ratios are omitted.
+        // Dose formulas are omitted.
         add(meterAgreement(readings, events))
         add(weekOverWeek(readings, now))
         add(carbResponse(meals))
@@ -228,7 +228,9 @@ public enum InsightEngine {
         add(basalHabits(readings, events: events, now: now, timeZone: timeZone))
         add(nights(readings, calendar))
         add(carbDays(readings, events, now, calendar))
-        add(rotation(events))
+        if let crowded = InjectionSites.crowded(events, now: now, days: windowDays) {
+            add(.rotation(site: crowded.site, count: crowded.count, total: crowded.total, longActing: crowded.type == .basal))
+        }
         return out.sorted { $0.level.rank > $1.level.rank }
     }
 
@@ -249,7 +251,7 @@ public enum InsightEngine {
         }
     }
 
-    /// Shares the 15-minute slots since the first reading that contain data.
+    /// Share of 15-minute slots since the first reading that contain data.
     public static func coveragePercent(_ r: [Reading], now: Date) -> Int {
         guard let first = r.first else { return 0 }
         func slot(_ at: Date) -> Int { Int(at.timeIntervalSince(first.at) / (15 * 60)) }
@@ -445,6 +447,7 @@ public enum InsightEngine {
 
     private static func mealOutcomes(_ slot: MealSlot, _ meals: [MealResult]) -> Insight? {
         guard meals.count >= 3 else { return nil }
+        // The insulin ratio used with the meal is omitted.
         return .mealOutcomes(.init(slot: slot, meals: meals.count, highAt2h: meals.filter { ($0.at2h ?? 0) > 180 }.count,
                                    lowWithin4h: meals.filter(\.lowWithin4h).count,
                                    averageRise: roundToInt(average(meals.map(\.rise))),
@@ -515,7 +518,10 @@ public enum InsightEngine {
         }
         let seconds = firsts.filter { i in
             let at = epochMillis(treatments[i].at)
-            return treatments.contains { (1...(30 * 60_000)).contains(epochMillis($0.at) - at) }
+            return treatments.contains { entry in
+                let elapsed = epochMillis(entry.at) - at
+                return elapsed > 0 && elapsed <= 30 * 60_000
+            }
         }.count
         let rebounds = firsts.filter { i in
             let at = treatments[i].at
@@ -686,19 +692,6 @@ public enum InsightEngine {
         return values.filter { seen.insert($0).inserted }
     }
 
-    private static func rotation(_ events: [LogEntry]) -> Insight? {
-        let known: Set = ["ABDOMEN_LEFT", "ABDOMEN_RIGHT", "THIGH_LEFT", "THIGH_RIGHT",
-                          "ARM_LEFT", "ARM_RIGHT", "BUTTOCK_LEFT", "BUTTOCK_RIGHT"]
-        for kind: LogEntry.Kind in [.insulin, .basal] {
-            let sites = events.filter { $0.kind == kind }.compactMap(\.site).filter { known.contains($0) }
-            guard sites.count >= 10 else { continue }
-            let counts = Dictionary(grouping: sites, by: { $0 }).mapValues { $0.count }
-            guard let top = unique(sites).max(by: { counts[$0, default: 0] < counts[$1, default: 0] }) else { continue }
-            let count = counts[top, default: 0]
-            if count * 2 >= sites.count { return .rotation(site: top, count: count, total: sites.count, longActing: kind == .basal) }
-        }
-        return nil
-    }
 }
 
 /// An action the app can offer for a finding.
@@ -857,9 +850,10 @@ public enum InsightDigestBuilder {
             let first: [InsightAction] = cause == .workouts ? [.turnOnWorkoutCheck] : []
             add(.lowsStory(story), 100, first + [.turnOnGoingLow, .lookAt, .report])
         }
-        let meals = meals(insights)
-        let hardest = meals.indices.filter { meals[$0].level != .good }.max { meals[$0].averagePeak < meals[$1].averagePeak }
-        for (i, meal) in meals.enumerated() {
+        let outcomes = meals(insights)
+        let attention = outcomes.indices.filter { outcomes[$0].level != .good }
+        let hardest = attention.max { outcomes[$0].averagePeak < outcomes[$1].averagePeak }
+        for (i, meal) in outcomes.enumerated() {
             let priority = meal.lowWithin4h >= 2 ? 90 : i == hardest ? 60 : 15
             add(.mealOutcomes(meal), priority, [.logInsulin, .lookAt])
         }

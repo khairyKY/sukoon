@@ -205,7 +205,6 @@ public enum HomeStat: String, Codable, CaseIterable, Sendable {
 public let MAX_HOME_STATS = 4
 public let DEFAULT_HOME_STATS: [HomeStat] = [.kcal, .carbs, .rapid, .tir]
 
-
 /// Picks one brief from the readings, logbook and active modes, in priority order.
 public enum HomeBriefs {
     public static let STEADY_VARIANTS = 4
@@ -241,25 +240,23 @@ public enum HomeBriefs {
         let trend = latest.trend.flatMap(TrendDirection.init(code:))
         let rising = trend == .rising || trend == .risingFast
         let falling = trend == .falling || trend == .fallingFast
-        let rate = AlarmEngine.ratePerMinute(Array(readings.suffix(60)), latest: latest)
-        let projected = rate.map { Double(v) + $0 * 20 } ?? .infinity
+        let projected = Self.projected(readings.suffix(60), latest: latest)
         if projected < 70 {
             let minutes = Double(v - 70) * 20 / (Double(v) - projected)
             return .headingLow(minutes: max(1, Int(floor(minutes + 0.5))), insulin: insulin)
         }
 
-        if let sickSince = modes.sickSince {
+        var lastKetoneCheck = modes.sickSince
+        if modes.sick {
             let ketones = events.last { $0.kind == .ketone && $0.value != nil && $0.at >= ago(240) && $0.at <= now }
             if let mmol = ketones?.value {
                 let band = Modes.ketoneBand(mmol)
                 if band != .normal { return .ketones(mmol: mmol, band: band) }
             }
-            let lastCheck = events.last { $0.kind == .ketone }?.at ?? sickSince
-            if let fast = fastingBrief(v, modes) { return fast }
-            if now.timeIntervalSince(lastCheck) >= Modes.KETONES_EVERY { return .ketonesDue }
-        } else if let fast = fastingBrief(v, modes) {
-            return fast
+            lastKetoneCheck = events.last { $0.kind == .ketone }?.at ?? lastKetoneCheck
         }
+        if let fast = fastingBrief(v, modes) { return fast }
+        if let lastKetoneCheck, now.timeIntervalSince(lastKetoneCheck) >= Modes.KETONES_EVERY { return .ketonesDue }
 
         if v > 250 {
             let minutes = run(readings) { $0 > 250 }
@@ -299,6 +296,16 @@ public enum HomeBriefs {
         if let percent = goodDay(readings, now: now, midnight: midnight, top: top) { return .goodDay(percent: percent) }
         let seconds = Int(floor(now.timeIntervalSince1970))
         return .steady(variant: seconds / 3600 % STEADY_VARIANTS)
+    }
+
+    /// Projects 20 minutes using whole seconds over the most recent readings.
+    private static func projected(_ readings: ArraySlice<Reading>, latest: Reading) -> Double {
+        let window = readings.filter { (0...15).contains(Int(floor(latest.at.timeIntervalSince($0.at)) / 60)) }
+        guard window.count >= 3, let oldest = window.min(by: { $0.at < $1.at }) else { return .infinity }
+        let minutes = floor(latest.at.timeIntervalSince(oldest.at)) / 60
+        guard minutes >= 5 else { return .infinity }
+        let rate = Double(latest.mgDl - oldest.mgDl) / minutes
+        return Double(latest.mgDl) + rate * 20
     }
 
     private static func fastingBrief(_ mgDl: Int, _ modes: ActiveModes) -> Brief? {
@@ -350,12 +357,13 @@ public func todayStats(_ events: [LogEntry], readings: [Reading], now: Date,
         let present = values.compactMap { $0 }
         return present.isEmpty ? nil : present.reduce(0, +)
     }
-    var stats: [HomeStat: Double] = [
+    let totals: [HomeStat: Double?] = [
         .kcal: sum(meals.map(\.kcal)), .carbs: sum(meals.map(\.value)),
         .protein: sum(meals.map(\.protein)), .fat: sum(meals.map(\.fat)),
         .rapid: sum(today.filter { $0.kind == .insulin }.map(\.value)),
         .long: sum(today.filter { $0.kind == .basal }.map(\.value)),
-    ].compactMapValues { $0 }
+    ]
+    var stats = totals.compactMapValues { $0 }
     let todayReadings = readings.filter { $0.at >= midnight && $0.at <= now }
     if todayReadings.count >= 2, let summary = InsightEngine.summary(todayReadings, now: now, high: TargetRange.high) {
         stats[.tir] = floor(summary.inYourRange + 0.5)

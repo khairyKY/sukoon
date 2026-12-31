@@ -9,7 +9,7 @@ struct Prefs: Codable, Equatable {
 
     // Alarms
     var alarms = AlarmSettings()
-    var soundPack = "CALM"
+    var soundPack = "ASTRAL"
     /// By alarm: a sound of its own instead of the pack's, and a vibration.
     var sounds: [String: String] = [:]
     var haptics: [String: String] = [:]
@@ -33,6 +33,18 @@ struct Prefs: Codable, Equatable {
     var mealReminder = true
     var morningOn = false, morningMinute = 8 * 60
     var basalOn = false, basalMinute = 22 * 60
+    var checks = CheckSettings()
+
+    // Supplies and the clinic
+    var stock: [String: Stock] = [:]
+    var pickup = Pickup()
+    var labs: [LabResult] = []
+    var visit: Date?
+    var questions: [String] = []
+
+    /// How long a low goes unanswered before Sukoon says to call someone.
+    var emergencyAfter = 10
+    var emergencyName = ""
 
     // Today: what's switched on for a while
     var workoutStart: Date?, workoutUntil: Date?

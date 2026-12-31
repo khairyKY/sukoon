@@ -192,8 +192,10 @@ final class HomeTests: XCTestCase {
         let readings = [Reading(at: gymTime("16:58"), mgDl: 142), Reading(at: gymTime("17:56"), mgDl: 118),
                         Reading(at: gymTime("19:50"), mgDl: 96), Reading(at: gymTime("12:00"), mgDl: 200)]
         let row = try XCTUnwrap(GymLog.line([meal, rapid, training], glucose: readings))
-        XCTAssertEqual(row, GymLog.Line(at: gymTime("17:00"), session: "strength", minutes: 55, meal: meal, rapid: rapid,
-                                       before: 142, after: 118, twoHoursAfter: 96))
+        let expectedMeal = GymLog.Meal(at: gymTime("15:30"), note: "ful + bread", grams: nil)
+        let expectedRapid = GymLog.Rapid(at: gymTime("15:35"), units: 6)
+        XCTAssertEqual(row, GymLog.Line(at: gymTime("17:00"), session: "strength", minutes: 55,
+                                       meal: expectedMeal, rapid: expectedRapid, before: 142, after: 118, twoHoursAfter: 96))
     }
 
     func testWorkoutRowWithMissingPiecesAndNoWorkout() {
@@ -203,10 +205,7 @@ final class HomeTests: XCTestCase {
                        GymLog.Line(at: time, session: nil, minutes: 30, meal: nil, rapid: nil, before: nil, after: nil, twoHoursAfter: nil))
         XCTAssertNil(GymLog.line([LogEntry(at: time, kind: .carb, value: 30)], glucose: []))
     }
-}
 
-
-extension HomeTests {
     private var briefNow: Date { date("2026-10-04T14:00:00Z") }
 
     private func atHour(_ hour: Int) -> Date {
@@ -320,9 +319,7 @@ extension HomeTests {
         shake.protein = 30
         if case .lateRise? = brief(rising, [shake]) { XCTFail("Meal was below the threshold") }
     }
-}
 
-extension HomeTests {
     private var mapperNow: Date { date("2026-07-16T10:00:00Z") }
 
     private func reading(_ mgDl: Int, ago minutes: Double = 0, trend: TrendDirection = .steady) -> Reading {
@@ -439,9 +436,7 @@ extension HomeTests {
         XCTAssertEqual(map(.connected, reading(120), pricks: [prick(5, 120)]),
                        .inRange(glucoseMgDl: 120, trend: .steady, recentReadings: recent))
     }
-}
 
-extension HomeTests {
     func testTodayStatsOnlyUsesTodaysFoodInsulinAndReadings() {
         let now = date("2026-10-06T14:00:00Z")
         func at(_ hoursAgo: Double) -> Date { now.addingTimeInterval(-hoursAgo * 3600) }

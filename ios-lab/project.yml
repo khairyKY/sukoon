@@ -29,6 +29,7 @@ targets:
       - { path: build/words-en.json, buildPhase: resources }
       - { path: build/words-ar.json, buildPhase: resources }
       - { path: build/words-ar-001.json, buildPhase: resources }
+      - { path: build/dishes.json, buildPhase: resources }
       - { path: build/Sounds, buildPhase: resources, type: folder }
     dependencies: [{ target: SukoonCore }, { target: SukoonWidgets }]
     settings:
