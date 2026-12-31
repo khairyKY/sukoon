@@ -33,7 +33,8 @@ public enum FakeSensor {{
 line = {m: 100 + (m % 40) for m in range(1400, 1600)}
 line.update({1500: 48, 1498: None})
 bad = bytes(s.packet(1500, line.get))
-read = sorted((m, v) for m, v in {m: line[m] for m in [1500 - t for t in s.TREND] + [1485, 1470, 1455]}.items() if v is not None)
+# 1485 is in there twice, as recent and as history: real packets do that every 15 minutes.
+read = sorted((m, line[m]) for m in [1500 - t for t in s.TREND] + [1485, 1470, 1455] if line[m] is not None)
 logins = ',\n'.join(f'        ({c}, "{bytes(s.ref.unlock_payload(s.UID, s.PATCH, s.CODE, c)).hex()}")' for c in (1, 2, 300, 70000))
 write('Tests/Vectors.swift', f'''
 enum Vectors {{

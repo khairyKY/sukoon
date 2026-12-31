@@ -15,20 +15,27 @@ concurrency:
   group: ios-lab-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    working-directory: ios-lab
+    shell: bash -euo pipefail {0}
+
 jobs:
-  build:
+  rules:
     runs-on: macos-26
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: ios-lab
-        shell: bash -euo pipefail {0}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Check the pretend sensor
         run: python3 fake/test_sensor.py
       - name: Check the decoding, login and alarm rules
         run: swift test
+
+  app:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
       - name: Make the Xcode project
         run: |
           command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen

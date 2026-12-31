@@ -27,8 +27,9 @@ public struct Monitor: Codable, Sendable {
             .filter { $0.minute >= Self.warmupMinutes && Self.plausible.contains($0.mgDl) }
             .map { Reading(at: start.addingTimeInterval(Double($0.minute * 60)), mgDl: $0.mgDl) }
         guard !new.isEmpty else { return false }
-        let times = Set(new.map(\.at))
-        readings = (readings.filter { !times.contains($0.at) } + new).sorted { $0.at < $1.at }
+        // One reading per minute, the latest word winning: a packet can carry a minute twice, as recent and as history.
+        let byTime = Dictionary((readings + new).map { ($0.at, $0) }, uniquingKeysWith: { $1 })
+        readings = byTime.values.sorted { $0.at < $1.at }
         return true
     }
 

@@ -152,5 +152,7 @@ final class AlarmEngineTests: XCTestCase {
         XCTAssertTrue(add(&m, [(1499, 100), (1500, 101)], age: 1500))
         XCTAssertTrue(add(&m, [(1499, 100), (1500, 101), (1501, 102)], age: 1501))
         XCTAssertEqual(m.readings.map(\.mgDl), [100, 101, 102])
+        XCTAssertTrue(add(&m, [(1502, 90), (1502, 91)], age: 1502)) // twice in one packet
+        XCTAssertEqual(m.readings.map(\.mgDl), [100, 101, 102, 91])
     }
 }
