@@ -46,10 +46,6 @@ struct Prefs: Codable, Equatable {
     var visit: Date?
     var questions: [String] = []
 
-    /// How long a low goes unanswered before Sukoon says to call someone.
-    var emergencyAfter = 10
-    var emergencyName = ""
-
     // Today: what's switched on for a while
     var workoutStart: Date?, workoutUntil: Date?
     var fasting = FastingSettings()

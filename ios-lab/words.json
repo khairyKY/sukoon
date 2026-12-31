@@ -1,1 +1,17 @@
-{}
+{
+ "home_brief_steady_1_body": [
+  "Carry on with your day.",
+  "كمّل يومك.",
+  "تابع يومك."
+ ],
+ "ob_quiet_body": [
+  "23:00–07:00 · lows still sound while Sukoon is open",
+  "١١ بالليل لـ٧ الصبح · الهبوط بيرن برضه طول ما سكون مفتوح",
+  "٢٣:٠٠–٠٧:٠٠ · تنبيهات الهبوط ترن ما دام سكون مفتوحًا"
+ ],
+ "alarms_urgent_body": [
+  "Below %1$d mg/dL. Can't be turned off. Rings while Sukoon is open, again every 5 minutes.",
+  "أقل من %1$d مجم/دل. مابيتقفلش. بيرن وسكون مفتوح، وبيتكرر كل ٥ دقايق.",
+  "أقل من %1$d مجم/دل. لا يمكن إيقافه. يرن وسكون مفتوح، ويتكرر كل ٥ دقائق."
+ ]
+}

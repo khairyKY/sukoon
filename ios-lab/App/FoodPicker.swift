@@ -285,7 +285,9 @@ struct FoodPicker: View {
             case .amount(let food):
                 FoodAmount(food: food, saveFailed: saveFailed, onAdd: add)
             case .own(let name, let code):
-                FoodOwnForm(name: name) { title, carbs in
+                FoodOwnForm(name: name, onLabel: { facts in
+                    open(.amount(Food(name: facts.name ?? S("food_label_unnamed"), brand: S("food_label_source"), code: code, per100: facts.per100, servingGrams: facts.servingGrams)))
+                }) { title, carbs in
                     let food = Food(name: title, code: code, per100: [carbs, 0, 0, 0, 0, 0], own: true)
                     open(.amount(food))
                 }
@@ -471,17 +473,47 @@ private struct FoodAmount: View {
 
 /// Enters the carbs for one portion of a food you name.
 private struct FoodOwnForm: View {
+    let onLabel: (NutritionLabel.Facts) -> Void
     let onNext: (String, Double) -> Void
     @State private var name: String
     @State private var carbs = ""
+    @State private var shooting = false
+    @State private var reading = false
+    @State private var problem: String?
 
-    init(name: String, onNext: @escaping (String, Double) -> Void) {
+    init(name: String, onLabel: @escaping (NutritionLabel.Facts) -> Void, onNext: @escaping (String, Double) -> Void) {
         _name = State(initialValue: name)
+        self.onLabel = onLabel
         self.onNext = onNext
+    }
+
+    /// The numbers printed on a package, read off a photo. The next page shows them to check.
+    private func read(_ photo: UIImage) {
+        guard let jpeg = photo.forGemini else { return }
+        reading = true
+        problem = nil
+        Task {
+            defer { reading = false }
+            do {
+                let reply = try await Gemini.reply(turns: [ChatTurn(fromUser: true, text: "Read this nutrition label.")], system: NutritionLabel.RULES, images: [jpeg])
+                if let facts = NutritionLabel.parse(reply) { onLabel(facts) } else { problem = S("food_label_unread") }
+            } catch { problem = aiErrorWords(error) }
+        }
     }
 
     var body: some View {
         Page(title: S("food_own_title"), bar: false) {
+            if !GeminiKey.value.isEmpty, UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Rows {
+                    Button { shooting = true } label: {
+                        IconRow(icon: "ic_camera", title: S(reading ? "food_label_reading" : "food_label_snap"),
+                                sub: t("The photo goes to Google's Gemini", "الصورة بتروح لـ Gemini بتاع جوجل", "تُرسل الصورة إلى Gemini من Google")) { if reading { ProgressView() } }
+                    }
+                    .buttonStyle(.plain).disabled(reading)
+                }
+                .fullScreenCover(isPresented: $shooting) { CameraShot { photo in shooting = false; if let photo { read(photo) } }.ignoresSafeArea() }
+                if let problem { Notice(problem, fill: Look.notice, ink: Look.noticeInk) }
+            }
             Rows {
                 TextField(S("food_own_name"), text: $name)
                     .frame(minHeight: 50).padding(.horizontal, 16)

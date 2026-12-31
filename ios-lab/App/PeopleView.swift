@@ -101,40 +101,22 @@ struct PeopleView: View {
 
     private var emergency: some View {
         Titled(title: t("Emergency contacts", "أرقام الطوارئ", "جهات اتصال الطوارئ")) {
-            SmallNote(S("emergency_body"))
             SmallNote(t(
-                "The A23 handles automatic calls and texts. On this iPhone, tap Call or Message yourself.",
-                "الـ A23 هو اللي بيتصل ويبعت رسايل تلقائي. على الآيفون ده، دوس اتصال أو رسالة بنفسك.",
-                "يتولى الـ A23 المكالمات والرسائل التلقائية. على هذا الآيفون، اضغط بنفسك على اتصال أو رسالة."
+                "This iPhone can't call or text anyone by itself, even in an urgent low. The A23 does that. Here you tap Call or Message.",
+                "الآيفون ده ما يقدرش يتصل أو يبعت لحد لوحده، حتى لو السكر واطي أوي. الـ A23 هو اللي بيعمل كده. هنا إنت اللي بتدوس اتصال أو رسالة.",
+                "لا يستطيع هذا الآيفون الاتصال بأحد أو مراسلته تلقائيًا، حتى عند انخفاض شديد. هاتف A23 يتولى ذلك. هنا تضغط أنت على اتصال أو رسالة."
             ))
-            Rows {
-                TextField(S("emergency_your_name"), text: $app.prefs.emergencyName)
-                    .textContentType(.name).padding(.horizontal, 16).frame(minHeight: 52)
-                ForEach(app.prefs.contacts, content: contactRow)
-            }
+            if !app.prefs.contacts.isEmpty { Rows { ForEach(app.prefs.contacts, content: contactRow) } }
             Flow {
                 pill(S("emergency_add_contact")) { sheet = .contacts }
                 pill(S("emergency_add_number")) { sheet = .number }
             }
-            if !app.prefs.contacts.isEmpty { emergencyDelay }
-        }
-    }
-
-    private var emergencyDelay: some View {
-        Rows {
-            Stepped(
-                title: S("emergency_after"),
-                sub: t("Saved on this iPhone. Set the automatic alert delay on the A23.", "الإعداد بيتحفظ على الآيفون ده. ظبّط تأخير التنبيه التلقائي على الـ A23.", "يحفظ الإعداد على هذا الآيفون. اضبط مهلة التنبيه التلقائي على الـ A23."),
-                value: SP("alarms_minutes", app.prefs.emergencyAfter, app.prefs.emergencyAfter),
-                less: { if app.prefs.emergencyAfter > 1 { app.prefs.emergencyAfter -= 1 } },
-                more: { if app.prefs.emergencyAfter < 60 { app.prefs.emergencyAfter += 1 } }
-            )
         }
     }
 
     private func contactRow(_ contact: Prefs.Contact) -> some View {
         let first = app.prefs.contacts.first?.id == contact.id
-        return IconRow(icon: "ic_phone", title: contact.name, sub: first ? S("emergency_first_called") : nil) {
+        return IconRow(icon: "ic_phone", title: contact.name, sub: first ? t("First to call", "أول حد تتصل بيه", "أول من تتصل به") : nil) {
             PhoneLinks(name: contact.name, number: contact.phone)
         }
         .contextMenu {
