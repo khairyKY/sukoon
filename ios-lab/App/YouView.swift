@@ -66,7 +66,7 @@ struct AlarmsView: View {
             a23Notice()
             Rows(title: t("Can alarms reach you?", "المنبّهات توصلك؟", "هل تصل إليك المنبّهات؟"), note: t("With Sukoon closed or the iPhone locked, nothing rings here. The A23 does that.", "لو سكون مقفول أو الأيفون مقفول، مفيش حاجة هترن هنا. الـ A23 هو اللي بيرن.", "إذا كان سكون مغلقًا أو الآيفون مقفلًا، فلن يرنّ شيء هنا. الـ A23 هو الذي يرنّ.")) {
                 Row(t("Sukoon's own sound", "صوت سكون", "صوت سكون الخاص"), t("Only while open", "وهو مفتوح بس", "وهو مفتوح فقط"))
-                Row(t("iPhone alarm", "منبّه الأيفون", "منبّه الآيفون"), t("Being tested", "لسه بيتجرّب", "قيد الاختبار"), sub: t("Would ring even if Sukoon is closed", "المفروض يرن حتى لو سكون مقفول", "يُفترض أن يرنّ حتى لو كان سكون مغلقًا"))
+                Row(t("iPhone alarm", "منبّه الأيفون", "منبّه الآيفون"), t("Being tested", "لسه بيتجرّب", "قيد الاختبار"), sub: Lab.silentInFocus ? t("Silent in a Focus. Keep the A23 on at night.", "مابيرنش مع وضع التركيز. خلّي الـ A23 شغّال بالليل.", "صامت مع وضع التركيز. أبقِ الـ A23 يعمل ليلًا.") : t("May stay silent in Do Not Disturb or Sleep", "ممكن مايرنش في «عدم الإزعاج» أو وضع النوم", "قد لا يرنّ في «عدم الإزعاج» أو وضع النوم"))
                 Row(t("Second alarm on the A23", "منبّه تاني على الـ A23", "منبّه ثانٍ على الـ A23"), t("Not yet", "لسه", "ليس بعد"))
                 Row(t("Volume", "الصوت", "مستوى الصوت"), volume < 0.5 ? t("Too low", "واطي", "منخفض جدًا") : t("OK", "تمام", "جيد"), color: volume < 0.5 ? Look.red : nil)
             }

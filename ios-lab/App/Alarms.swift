@@ -13,8 +13,8 @@ final class Alarms {
         var on: Bool { UserDefaults.standard.object(forKey: rawValue) as? Bool ?? true }
     }
 
-    /// The sound of an AlarmKit alarm. A test alarm with no sound named stayed silent on a real iPhone (31 Dec 2026),
-    /// so ours is always named. Apple's own can only be picked in the lab, to find out which of the two is heard.
+    /// The sound of an AlarmKit alarm. On a real iPhone (31 Dec 2026) a test alarm with no sound named rang, but was silent
+    /// in Do Not Disturb. The cause isn't known; ours is always named, to rule that out. Apple's own can only be picked in the lab, to find out which of the two is heard.
     enum Tone: String, Codable, CaseIterable {
         case sukoon, apple
         static let file = "sukoon-alarm.caf" // made by sound.sh; 28 s, because a named sound may play only once
@@ -63,11 +63,11 @@ final class Alarms {
 
     /// One alarm by itself, far enough ahead to lock the phone or close the app. Throws if it wasn't booked.
     @MainActor
-    func tryAlarmKit(_ tone: Tone, at date: Date) async throws {
+    func tryAlarmKit(_ tone: Tone, _ setting: String, at date: Date) async throws {
         guard try await AlarmManager.shared.requestAuthorization() == .authorized else { throw CocoaError(.userCancelled) }
         let id = UUID()
         try await Self.schedule(id, title: "TEST: not a real low", at: date, tone: tone)
-        log?.add("alarmKit try booked", ["id": id.uuidString.prefix(4), "tone": tone.rawValue, "mediaVolume": Double(AVAudioSession.sharedInstance().outputVolume)])
+        log?.add("alarmKit try booked", ["id": id.uuidString.prefix(4), "tone": tone.rawValue, "with": setting, "mediaVolume": Double(AVAudioSession.sharedInstance().outputVolume)])
     }
 
     private static func schedule(_ id: UUID, title: String, at date: Date, tone: Tone = .sukoon) async throws {

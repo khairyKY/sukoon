@@ -13,7 +13,21 @@ final class Lab: ObservableObject {
     }
     @Published private(set) var tryFailed: String?
 
-    struct Try: Codable { let tone: Alarms.Tone; let at: Date }
+    struct Try: Codable {
+        let tone: Alarms.Tone, setting: Setting, at: Date
+        var key: String { Lab.key(tone, setting) }
+    }
+    /// The hardest first: silent in either Focus, and this iPhone can't be the alarm at night.
+    enum Setting: String, Codable, CaseIterable {
+        case dnd = "Do Not Disturb on", sleep = "Sleep Focus on", plain = "No Focus", silent = "Silent mode on", closed = "Sukoon swiped away"
+        var focus: Bool { self == .dnd || self == .sleep }
+    }
+    static func key(_ tone: Alarms.Tone, _ setting: Setting) -> String { "alarmTry-\(tone.rawValue)-\(setting.rawValue)" }
+    /// What was answered last time, or nil if it was never tried.
+    static func result(_ tone: Alarms.Tone, _ setting: Setting) -> String? { UserDefaults.standard.string(forKey: key(tone, setting)) }
+    static var silentInFocus: Bool {
+        Setting.allCases.contains { $0.focus && result(.sukoon, $0).map { !$0.hasPrefix(Heard.yes.rawValue) } ?? false }
+    }
     enum Heard: String, CaseIterable {
         case yes = "I heard it", silent = "It showed, but no sound", nothing = "Nothing happened"
     }
@@ -70,13 +84,13 @@ final class Lab: ObservableObject {
         log.add("test stopped")
     }
 
-    func tryAlarm(_ tone: Alarms.Tone) {
+    func tryAlarm(_ tone: Alarms.Tone, _ setting: Setting) {
         Task { @MainActor in
             let at = Date().addingTimeInterval(30)
             tryFailed = nil
             do {
-                try await alarms.tryAlarmKit(tone, at: at)
-                trying = Try(tone: tone, at: at)
+                try await alarms.tryAlarmKit(tone, setting.rawValue, at: at)
+                trying = Try(tone: tone, setting: setting, at: at)
             } catch {
                 tryFailed = "Not booked: \(error.localizedDescription)"
                 log.add("alarmKit try failed", ["tone": tone.rawValue, "why": String(describing: error)])
@@ -87,8 +101,8 @@ final class Lab: ObservableObject {
     /// The only thing that counts as an alarm that works: someone says they heard it.
     func answer(_ heard: Heard) {
         guard let trying else { return }
-        log.add("alarmKit answer", ["tone": trying.tone.rawValue, "answer": heard.rawValue, "due": trying.at.formatted(date: .omitted, time: .standard)])
-        UserDefaults.standard.set("\(heard.rawValue), \(Date().formatted(date: .abbreviated, time: .shortened))", forKey: "alarmTry-" + trying.tone.rawValue)
+        log.add("alarmKit answer", ["tone": trying.tone.rawValue, "with": trying.setting.rawValue, "answer": heard.rawValue, "due": trying.at.formatted(date: .omitted, time: .standard)])
+        UserDefaults.standard.set("\(heard.rawValue), \(Date().formatted(date: .abbreviated, time: .shortened))", forKey: trying.key)
         self.trying = nil
     }
 
@@ -131,6 +145,7 @@ struct LabView: View {
     @AppStorage(Alarms.Way.sound.rawValue) private var sound = true
     @AppStorage(Alarms.Way.notification.rawValue) private var notification = true
     @AppStorage(Alarms.Way.alarmKit.rawValue) private var alarmKit = true
+    @State private var setting = Lab.Setting.dnd
 
     var body: some View {
         NavigationStack {
@@ -158,21 +173,24 @@ struct LabView: View {
                 Section {
                     if let trying = lab.trying {
                         TimelineView(.periodic(from: .now, by: 1)) { now in
-                            Text(now.date < trying.at ? "Due at \(trying.at.formatted(date: .omitted, time: .standard)). Lock the iPhone now." : "Did the \(trying.at.formatted(date: .omitted, time: .standard)) alarm ring?").bold()
+                            Text("\(trying.setting.rawValue). " + (now.date < trying.at ? "Due at \(trying.at.formatted(date: .omitted, time: .standard)). Lock the iPhone now." : "Did the \(trying.at.formatted(date: .omitted, time: .standard)) alarm ring?")).bold()
                         }
                         ForEach(Lab.Heard.allCases, id: \.self) { heard in Button(heard.rawValue) { lab.answer(heard) } }
                     } else {
-                        Button("Sukoon's sound, in 30 seconds") { lab.tryAlarm(.sukoon) }
-                        Button("Apple's sound, in 30 seconds") { lab.tryAlarm(.apple) }
+                        Picker("Set the iPhone to", selection: $setting) { ForEach(Lab.Setting.allCases, id: \.self) { Text($0.rawValue) } }
+                        Button("Sukoon's sound, in 30 seconds") { lab.tryAlarm(.sukoon, setting) }
+                        Button("Apple's sound, in 30 seconds") { lab.tryAlarm(.apple, setting) }
                     }
                     if let failed = lab.tryFailed { Text(failed).foregroundStyle(.red) }
-                    ForEach(Alarms.Tone.allCases, id: \.self) { tone in
-                        LabeledContent(tone == .sukoon ? "Sukoon's sound" : "Apple's sound", value: UserDefaults.standard.string(forKey: "alarmTry-" + tone.rawValue) ?? "Not proven")
+                    if Lab.silentInFocus { Text("Silent in a Focus: this iPhone can't be your alarm at night. Keep the A23 on.").bold().foregroundStyle(.red) }
+                    ForEach(Lab.Setting.allCases, id: \.self) { setting in
+                        LabeledContent(setting.rawValue, value: Lab.result(.sukoon, setting) ?? "Not proven")
+                        if let apple = Lab.result(.apple, setting) { LabeledContent("Same, Apple's sound", value: apple) }
                     }
                 } header: {
                     Text("Does the iPhone's own alarm ring?")
                 } footer: {
-                    Text("First check Settings → Sounds & Haptics: Ringtones, and on iOS 27 also Alarms and Timers. Sukoon can't read those volumes. Only your answer counts: a booked alarm isn't proof.")
+                    Text("First check Settings → Sounds & Haptics: Ringtones, and on iOS 27 also Alarms and Timers. Then set the iPhone as it says, and lock it. Sukoon can't read those volumes, or see a Focus. Only your answer counts: a booked alarm isn't proof.")
                 }
                 .disabled(lab.running)
                 Section("Log") {
