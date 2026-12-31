@@ -33,7 +33,7 @@ final class AppModel: ObservableObject {
 
     private init() {
         #if DEBUG
-        if Demo.on { return startDemo() }
+        if Demo.on { startDemo(); return }
         #endif
         let source: Source = defaults.string(forKey: "source") == Source.sample.rawValue ? .sample : .cloud
         feed = source == .sample ? SampleData.day(endingAt: now) : Feed(source: .cloud, readings: [])
