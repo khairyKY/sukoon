@@ -8,11 +8,12 @@ phones = [d for r, ds in reversed(json.load(sys.stdin)["devices"].items()) if "i
 print(next((d for d in phones if "Max" in d["name"] or "Plus" in d["name"]), phones[0])["udid"])')"
 xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl install "$udid" "$1"
+running() { [[ "$(xcrun simctl spawn "$udid" launchctl list)" == *"$id"* ]]; }
 shot() { # look lang demo screen
   xcrun simctl launch --terminate-running-process "$udid" "$id" -demo "$3" -screen "$4" -lang "$2" > /dev/null
   sleep 4
   xcrun simctl io "$udid" screenshot "shots/$2-$1-$3-$4.png" 2> /dev/null
-  xcrun simctl spawn "$udid" launchctl list | grep -q "$id" || { echo "FAIL: $* stopped the app"; exit 1; }
+  running || { echo "FAIL: $* stopped the app"; exit 1; }
 }
 xcrun simctl ui "$udid" appearance light
 for lang in en ar; do
@@ -26,4 +27,4 @@ shot dark en low now; shot dark ar low now
 # And the way it really starts: nobody signed in, no made-up numbers.
 xcrun simctl launch --terminate-running-process "$udid" "$id" > /dev/null; sleep 5
 xcrun simctl io "$udid" screenshot shots/first-start.png
-xcrun simctl spawn "$udid" launchctl list | grep -q "$id" || { echo 'FAIL: the app does not start'; exit 1; }
+running || { echo 'FAIL: the app does not start'; exit 1; }
