@@ -1,0 +1,6 @@
+{
+  "name": "sukoon-iphone",
+  "private": true,
+  "dependencies": { "@capacitor/core": "8.7.2", "@capacitor/ios": "8.7.2" },
+  "devDependencies": { "@capacitor/cli": "8.7.2", "sharp": "^0.34.0" }
+}

@@ -154,7 +154,7 @@ button { font: 600 16px var(--sans); cursor: pointer; }
       <button class="link" data-act="signout" type="button" data-t="signOut"></button>
       <button class="link" data-act="delete" type="button" data-t="deleteAccount"></button>
     </div>
-    <p class="muted small" data-t="footNote"></p>
+    <p class="muted small" id="footNote" data-t="footNote"></p>
   </section>
 
 </main>
@@ -172,6 +172,8 @@ const T = {
     chartCaption: 'Last 3 hours · the band is the 70–180 target', addPerson: 'Follow someone else',
     soundBody: 'Sound an alarm here when they go low.', soundOn: 'Turn on',
     footNote: "Alarms sound only while this page is open. Keep their Sukoon's emergency contacts set for when it isn't.",
+    ownHeading: "You're going low.", ownLow: "Have 15 g of fast carbs — a few dates or half a glass of juice.", ownUrgent: "Take 15 g of fast carbs now, then check again in 15 minutes.",
+    ownNote: "Alarms sound only while this app is open, and the iPhone's silent switch can mute them. Your Android stays the real alarm.",
     onItGo: "I'm on it", onItOne: (n, a) => `${n} is on it · ${a}`, onItMany: (n, a) => `${n} are on it · ${a}`,
     onItSent: (n) => `Sent to ${n}`, onItFailed: "Couldn't send it. Check your internet, or call.",
     inRange: 'In range', high: 'High', low: 'Low', veryLow: 'Very low', noSignal: 'No readings',
@@ -198,6 +200,8 @@ const T = {
     chartCaption: 'آخر ٣ ساعات · الشريط هو المعدل ٧٠–١٨٠', addPerson: 'تابع حد تاني',
     soundBody: 'يرن هنا لما السكر يوطى.', soundOn: 'شغّل',
     footNote: 'المنبّه بيرن بس والصفحة مفتوحة. خلّي جهات الطوارئ في سكون بتاعهم متظبطة للباقي.',
+    ownHeading: "السكر بينزل.", ownLow: "كُل ١٥ جرام سكريات سريعة — كام تمرة أو نص كوباية عصير.", ownUrgent: "خد ١٥ جرام سكريات سريعة دلوقتي، وافحص تاني بعد ١٥ دقيقة.",
+    ownNote: 'المنبّه بيرن بس والتطبيق مفتوح، وزرار السايلنت في الأيفون ممكن يكتمه. الأندرويد بتاعك هو المنبّه الأساسي.',
     onItGo: 'هتصرّف', onItOne: (n, a) => `${n}: «هتصرّف» · ${a}`, onItMany: (n, a) => `${n}: «هتصرّف» · ${a}`,
     onItSent: (n) => `اتبعت لـ${n}`, onItFailed: 'مبعتش. شوف النت عندك، أو اتصل.',
     inRange: 'في المعدل', high: 'عالي', low: 'واطي', veryLow: 'واطي جدًا', noSignal: 'مفيش قرايات',
@@ -229,9 +233,11 @@ function applyLanguage() {
 
 // ------------------------------------------------------------------ Supabase over HTTPS (Auth, PostgREST, RPC)
 const $ = (id) => document.getElementById(id);
+// Inside the iPhone app (ios-app/): the same page, which there also shows your own readings.
+const APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const DEMO = new URLSearchParams(location.search).has('demo');
 // Where Supabase's emails land: confirming an account, choosing a new password (web/auth.html).
-const AUTH_PAGE = new URL('auth.html', location.href).href;
+const AUTH_PAGE = APP ? 'https://khairyky.github.io/sukoon/auth.html' : new URL('auth.html', location.href).href;
 // An invite code from a link (join.html → index.html?code=…): kept until it's used, through signing in.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const cleanCode = (v) => (v || '').toUpperCase().split('').filter((c) => ALPHABET.includes(c)).join('').slice(0, 8);
@@ -331,19 +337,26 @@ let people = [];      // [{id, name}]
 let current = null;   // {person, readings: [{at, v, trend}]}
 let chosen = localStorage.getItem('person');
 
+// Yourself, in the iPhone app, once your own Sukoon has shared a reading. Every alarm counts: they're yours.
+async function loadMe() {
+  if (!APP || !(await call(`/rest/v1/readings?user_id=eq.${session.user}&limit=1&select=ts`)).length) return [];
+  const me = await call(`/rest/v1/profiles?id=eq.${session.user}&select=display_name`);
+  return [{ id: session.user, name: (me[0] || {}).display_name || 'Sukoon', alarms: null, own: true }];
+}
 async function loadPeople() {
+  const me = await loadMe();
   const follows = await call(`/rest/v1/follows?follower=eq.${session.user}&select=owner`);
   const ids = follows.map((f) => f.owner);
-  if (!ids.length) return [];
+  if (!ids.length) return me;
   const names = await call(`/rest/v1/profiles?id=in.(${ids.join(',')})&select=id,display_name`);
   // Which alarms they share with followers; null (everything) if they haven't chosen or the column isn't there yet.
   let shares = [];
   try { shares = await call(`/rest/v1/profiles?id=in.(${ids.join(',')})&select=id,shared_alarms`); } catch (e) {}
-  return ids.map((id) => ({
+  return me.concat(ids.map((id) => ({
     id,
     name: (names.find((n) => n.id === id) || {}).display_name || '…',
     alarms: (shares.find((s) => s.id === id) || {}).shared_alarms || null,
-  }));
+  })));
 }
 async function loadReadings(id) {
   const since = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
@@ -442,11 +455,13 @@ function render() {
   }
   if (!last) { $('title').textContent = t('quiet')(name); $('detail').textContent = ''; }
   else if (!fresh) { $('title').textContent = t('quiet')(name); $('detail').textContent = t('lastSeen')(last.v, minutes); }
-  else if (kind === 'urgent') { $('title').textContent = t('isVeryLow')(name); $('detail').textContent = t('callNow'); }
-  else if (kind === 'low') { $('title').textContent = t('isLow')(name); $('detail').textContent = ''; }
-  else if (headingIn) { $('title').textContent = t('headingLow')(name); $('detail').textContent = t('couldBe')(headingIn); }
+  else if (kind === 'urgent') { $('title').textContent = t('isVeryLow')(name); $('detail').textContent = t(person.own ? 'ownUrgent' : 'callNow'); }
+  else if (kind === 'low') { $('title').textContent = t('isLow')(name); $('detail').textContent = person.own ? t('ownLow') : ''; }
+  else if (headingIn) { $('title').textContent = person.own ? t('ownHeading') : t('headingLow')(name); $('detail').textContent = t('couldBe')(headingIn); }
   else if (kind === 'high') { $('title').textContent = t('isHigh')(name); $('detail').textContent = ''; }
   else { $('title').textContent = t('steady')(name); $('detail').textContent = ''; }
+
+  $('footNote').textContent = t(person.own ? 'ownNote' : 'footNote');
 
   $('chart').innerHTML = chart(readings);
 
@@ -458,7 +473,7 @@ function render() {
     $('onIt').textContent = t(others.length > 1 ? 'onItMany' : 'onItOne')(others.map((r) => r.name || '…').join(lang === 'ar' ? '، ' : ', '), m < 1 ? t('now') : t('minAgo')(m));
   }
   $('onIt').classList.toggle('hidden', !others.length);
-  const lowNow = (kind === 'urgent' || kind === 'low') && !DEMO && !!session;
+  const lowNow = (kind === 'urgent' || kind === 'low') && !person.own && !DEMO && !!session;
   const said = onItSent && onItSent.id === person.id ? onItSent : null;
   $('onItGo').classList.toggle('hidden', !lowNow || (said && said.ok));
   $('onItGo').onclick = async () => {
@@ -537,7 +552,7 @@ const installed = window.matchMedia('(display-mode: standalone)').matches || nav
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; showInstall(); });
 function showInstall() {
-  if (installed || localStorage.getItem('installLater')) return;
+  if (APP || installed || localStorage.getItem('installLater')) return;
   $('installSteps').innerHTML = (ios ? t('iosSteps') : t('androidSteps')).map((x) => `<li>${x}</li>`).join('');
   $('installGo').classList.toggle('hidden', !installPrompt);
   $('install').classList.remove('hidden');
