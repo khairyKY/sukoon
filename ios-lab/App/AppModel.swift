@@ -1,3 +1,4 @@
+import CryptoKit
 import SukoonCore
 import SwiftUI
 import WidgetKit
@@ -29,8 +30,11 @@ final class AppModel: ObservableObject {
             if Demo.on { return }
             #endif
             prefs.save()
+            plan()
         }
     }
+    /// Books the quiet reminders again; cheap to call often.
+    private func plan() { Task { await Reminders.refresh(self) } }
     var settings: AlarmSettings { get { prefs.alarms } set { prefs.alarms = newValue.sanitized() } }
 
     // Where the app is: the tab, the page under You, and the sheet on top.
@@ -69,11 +73,15 @@ final class AppModel: ObservableObject {
         if Demo.on { return }
         #endif
         await reload()
+        plan()
+        MeterLink.shared.start(self)
+        await Health.shared.sync(self)
         if signedIn == true, let ends = signatureEnds() { await Reminders.renewal(ends) }
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(60))
             if Task.isCancelled { return }
             if person == nil { await reload() } else { await refresh() }
+            await Health.shared.sync(self)
         }
     }
 
@@ -85,16 +93,39 @@ final class AppModel: ObservableObject {
         do {
             let found = try await Cloud.shared.people()
             guard user == me, source == .cloud else { return } // signed out or switched meanwhile
-            people = found
+            people = found + others
             let chosen = defaults.string(forKey: "person").flatMap(UUID.init)
             let next = people.first { $0.id == chosen } ?? people.first
             if next?.id != person?.id { clearReadings() }
             person = next
             offline = false
             await refresh(all: true)
+            findOthers()
             await shareWithWidgets()
         } catch { if user == me { failed(error) } }
         loaded = true
+    }
+
+    /// People from LibreLinkUp and Dexcom. On the side: a slow answer there must not hold up a Sukoon reading.
+    private var others: [Person] = []
+    private func findOthers() {
+        Task {
+            let found = await Feeds.shared.people().map { Person(id: Self.id($0.key), name: $0.name, feed: $0.key) }
+            guard found != others, signedIn == true, source == .cloud else { return }
+            others = found
+            people = people.filter { $0.feed == nil } + found
+            if let person, person.feed != nil, !found.contains(where: { $0.id == person.id }), let first = people.first { choose(first) }
+            else if let chosen = found.first(where: { $0.id.uuidString == defaults.string(forKey: "person") }) { choose(chosen) }
+        }
+    }
+    /// The same ID each time for the same person on another service.
+    private static func id(_ key: String) -> UUID {
+        let b = Array(SHA256.hash(data: Data(key.utf8)))
+        return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]))
+    }
+    private func fetch(_ person: Person, since: Date) async throws -> [Reading] {
+        if let feed = person.feed { return try await Feeds.shared.readings(feed, since: since) }
+        return try await Cloud.shared.readings(person.id, since: since)
     }
 
     func refresh(all: Bool = false) async {
@@ -103,13 +134,14 @@ final class AppModel: ObservableObject {
         // Three hours back each time: the Android sends what it caught up on after a gap.
         let since = all ? day : max(day, feed.readings.last?.at.addingTimeInterval(-3 * 3600) ?? day)
         do {
-            let new = try await Cloud.shared.readings(person.id, since: since)
+            let new = try await fetch(person, since: since)
             guard self.person?.id == person.id, source == .cloud else { return } // switched meanwhile
             let merged = Dictionary((feed.readings + new).map { ($0.at, $0) }, uniquingKeysWith: { $1 }).values.filter { $0.at >= day }
             feed = Feed(source: .cloud, readings: Array(merged))
             offline = false
         } catch { if self.person?.id == person.id { failed(error) } }
         tick() // the alarm first: nothing below may hold it up
+        guard person.feed == nil else { return }
         let said = await Cloud.shared.onIt(person.id)
         if self.person?.id == person.id { onIt = said }
     }
@@ -151,7 +183,7 @@ final class AppModel: ObservableObject {
         guard days > 1, source == .cloud, let person else { return feed.readings }
         let since = Date().addingTimeInterval(-Double(days) * 86_400)
         if let kept = history[person.id], kept.since <= since.addingTimeInterval(600), kept.asked.timeIntervalSinceNow > -600 { return kept.readings.filter { $0.at >= since } }
-        let new = try await Cloud.shared.readings(person.id, since: since)
+        let new = try await fetch(person, since: since)
         history[person.id] = (since, Date(), new)
         return new
     }
@@ -175,6 +207,7 @@ final class AppModel: ObservableObject {
     private func forgetAccount() {
         clearReadings()
         people = []
+        others = []
         person = nil
         me = nil
         openLogbook()
@@ -282,6 +315,7 @@ final class AppModel: ObservableObject {
         guard var book = logbook, (try? how(&book)) != nil else { return false }
         logbook = book
         entries = book.entries
+        plan()
         return true
     }
 

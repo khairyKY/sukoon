@@ -116,7 +116,8 @@ public enum LibreLinkUp {
 
     /// Starts at zero and allows two regional redirects.
     public static func redirectHost(region: String, redirects: Int) throws -> String {
-        guard redirects <= 1 else { throw LluException(problem: .other) }
+        // The next request carries the password: only a plain region name may end up in the address.
+        guard redirects <= 1, region.range(of: "^[A-Za-z0-9]{1,8}$", options: .regularExpression) != nil else { throw LluException(problem: .other) }
         return "https://api-\(region).libreview.io"
     }
 

@@ -2,6 +2,35 @@ import AVFAudio
 import SukoonCore
 import SwiftUI
 
+/// Your target range: 70 to a top you pick. In the first start, You → Profile and You → Alarms.
+struct RangeCard: View {
+    @EnvironmentObject private var app: AppModel
+
+    var body: some View {
+        let high = app.prefs.targetHigh
+        Card {
+            Text(S("range_title")).font(.body.weight(.semibold))
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("70").font(Look.figure(36))
+                Text(S("ob_to")).font(.subheadline).foregroundStyle(Look.sub)
+                Text(grouped(Double(high))).font(Look.figure(36))
+                Text(S("home_unit_mgdl")).font(.footnote).foregroundStyle(Look.sub)
+            }
+            .padding(.vertical, 8)
+            .accessibilityElement(children: .combine)
+            Pills(options: [140, 160, 180].map { ($0, S("range_chip", $0)) }, chosen: Binding(get: { high }, set: set))
+            Stepped(title: t("Upper limit", "الحد العالي", "الحد الأعلى"), value: grouped(Double(high)), less: { set(high - 5) }, more: { set(high + 5) })
+        }
+    }
+
+    private func set(_ top: Int) {
+        let top = min(TargetRange.highRange.upperBound, max(TargetRange.highRange.lowerBound, top))
+        // The high alarm follows the top of the range while it sits there.
+        if app.prefs.alarms.high == app.prefs.targetHigh { app.prefs.alarms.high = top }
+        app.prefs.targetHigh = top
+    }
+}
+
 /// The iPhone’s alarm settings and local sound history.
 struct AlarmsView: View {
     @EnvironmentObject private var app: AppModel
@@ -17,11 +46,12 @@ struct AlarmsView: View {
     private var currentPack: SoundPack { SoundPack(rawValue: app.prefs.soundPack) ?? .astral }
 
     var body: some View {
-        Page(title: t("Alarms & sounds", "التنبيهات والأصوات", "المنبّهات والأصوات"), bar: false) {
+        Page(title: S("you_alarms"), bar: false) {
             a23Notice()
             reach
             if app.source.isMadeUp { Notice(S("alarms_off_demo"), fill: Look.lowCard, ink: Look.red) }
             hearButton
+            RangeCard()
             Rows {
                 ForEach(AlarmType.allCases, id: \.self, content: alarmRow)
             }

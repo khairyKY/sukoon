@@ -145,7 +145,8 @@ struct GoalsView: View {
 
     private func gymDays(_ kcal: Int) -> some View {
         let days: [DayOfWeek] = [.saturday, .sunday, .monday, .tuesday, .wednesday, .thursday, .friday]
-        let calendar = Calendar(identifier: .gregorian)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = wordsLocale
         let short = calendar.shortWeekdaySymbols
         let full = calendar.weekdaySymbols
         let choices = days.enumerated().map { (day: $0.element, index: ($0.offset + 6) % 7) }
@@ -248,8 +249,8 @@ struct GoalsView: View {
         guard let line = GymLog.line(recent, glucose: []) else { return nil }
         var parts = [day(line.at), isolated(time(line.at)), length(line.minutes)]
         if let session = line.session { parts.append(session) }
-        if let carbs = line.meal?.value {
-            parts.append("\(S("stat_carbs")) \(amount(carbs)) \(S("logbook_unit_grams"))")
+        if let carbs = line.meal?.grams {
+            parts.append("\(S("stat_carbs")) \(grouped(Double(carbs))) \(S("logbook_unit_grams"))")
         }
         return parts.joined(separator: " · ")
     }

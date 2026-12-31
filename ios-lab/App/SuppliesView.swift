@@ -1,6 +1,5 @@
 import SukoonCore
 import SwiftUI
-import UserNotifications
 
 /// Tracks pen stock and the next insurance pickup.
 struct SuppliesView: View {
@@ -17,19 +16,11 @@ struct SuppliesView: View {
         var id: Self { self }
     }
 
-    /// The inputs for the pickup notification.
-    private struct PickupSchedule: Equatable {
-        let pickup: Pickup
-        let sample: Bool
-        let active: Bool
-    }
-
     private var logAvailable: Bool { app.own && !app.logbookBroken && !app.source.isMadeUp }
     private var events: [LogEntry] { logAvailable ? app.mine.filter { $0.at <= app.now } : [] }
     private var pickup: Pickup { app.prefs.pickup }
 
     var body: some View {
-        let schedule = PickupSchedule(pickup: pickup, sample: app.source.isMadeUp, active: phase == .active)
         Page(title: t("Supplies", "المستلزمات", "المستلزمات"), bar: false) {
             if app.source.isMadeUp { Notice(t("Sample data", "بيانات للتجربة", "بيانات تجريبية")) }
             if app.logbookBroken {
@@ -46,8 +37,10 @@ struct SuppliesView: View {
             pickupCard
         }
         .sheet(item: $editing, content: editor)
-        .task(id: schedule) {
-            if schedule.active { await schedulePickup(schedule) }
+        .task(id: phase) {
+            let off = await Reminders.refused()
+            problem = off && app.own && !app.source.isMadeUp && pickup.next != nil
+                ? t("iPhone notifications are off for Sukoon.", "إشعارات سكون مقفولة على الآيفون.", "إشعارات سكون متوقفة على الآيفون.") : nil
         }
     }
 
@@ -192,7 +185,7 @@ struct SuppliesView: View {
         for kind in PenKind.allCases {
             let key = kind.rawValue
             guard let count = additions[key], count > 0, let stock = prefs.stock[key] else { continue }
-            guard !app.logbookBroken, app.own, count <= Int32.max - stock.pens else { return false }
+            guard !app.logbookBroken, app.own, count <= Int(Int32.max) - stock.pens else { return false }
             let remaining = Supply.remaining(stock, events: doses, kind: kind)
             prefs.stock[key] = Supply.addPens(stock, remainingNow: remaining, added: count, now: now)
         }
@@ -211,45 +204,6 @@ struct SuppliesView: View {
         kind == .rapid ? S("supply_rapid") : S("supply_long")
     }
 
-    private func schedulePickup(_ schedule: PickupSchedule) async {
-        let center = UNUserNotificationCenter.current()
-        let id = "settings-supplies-pickup"
-        let calendar = Calendar.current
-        guard !schedule.sample, let next = schedule.pickup.next,
-              let days = Supply.daysToPickup(schedule.pickup, today: app.now), days >= 0,
-              let first = addDays(-min(max(schedule.pickup.remindDays, 0), 365), to: next) else {
-            center.removePendingNotificationRequests(withIdentifiers: [id])
-            problem = nil
-            return
-        }
-        let date = max(first, calendar.startOfDay(for: app.now))
-        guard let at = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: date), at > app.now else {
-            center.removePendingNotificationRequests(withIdentifiers: [id])
-            problem = nil
-            return
-        }
-        let allowed = await Reminders.ask()
-        guard !Task.isCancelled else { return }
-        center.removePendingNotificationRequests(withIdentifiers: [id])
-        guard allowed else {
-            problem = t("iPhone notifications are off for Sukoon.", "إشعارات سكون مقفولة على الآيفون.", "إشعارات سكون متوقفة على الآيفون.")
-            return
-        }
-        let content = UNMutableNotificationContent()
-        content.title = S("pickup_title")
-        content.body = S("pickup_next", day(next))
-        content.sound = .default
-        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: at)
-        let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
-        do {
-            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
-            if !Task.isCancelled { problem = nil }
-        } catch {
-            if !Task.isCancelled {
-                problem = t("Couldn’t set the pickup reminder.", "تنبيه الاستلام ما اتظبطش.", "تعذّر ضبط تذكير الاستلام.")
-            }
-        }
-    }
 }
 
 /// Enters a fresh count of unopened pens and the open pen.
@@ -283,7 +237,7 @@ private struct StockEditor: View {
             Rows {
                 Stepped(title: S("supply_unopened"), value: grouped(Double(pens)),
                         less: { if pens > 0 { pens -= 1 } },
-                        more: { if pens < Int32.max { pens += 1 } })
+                        more: { if pens < Int(Int32.max) { pens += 1 } })
                 TextField(S("supply_open_left"), text: $open)
                     .font(.body).keyboardType(.numberPad)
                     .padding(.horizontal, 16).frame(minHeight: 52)
@@ -329,7 +283,7 @@ private struct PickupEditor: View {
                         let count = counts[key, default: 0]
                         Stepped(title: name(kind), value: grouped(Double(count)),
                                 less: { if count > 0 { counts[key] = count - 1 } },
-                                more: { if count < Int32.max { counts[key] = count + 1 } })
+                                more: { if count < Int(Int32.max) { counts[key] = count + 1 } })
                     }
                 }
             }

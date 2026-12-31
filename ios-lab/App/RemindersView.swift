@@ -1,17 +1,14 @@
 import SukoonCore
 import SwiftUI
-import UserNotifications
 
 /// Sets up quiet iPhone reminders and the usual times for meals and checks.
 struct RemindersView: View {
     @EnvironmentObject private var app: AppModel
     @Environment(\.scenePhase) private var phase
-    @AppStorage("reminderChecksSent") private var sentData = Data()
     @State private var dayKind: DayKind?
     @State private var editing: Clock?
     @State private var clockDate = Date()
     @State private var refused = false
-    @State private var notificationError = false
 
     /// The time currently being edited.
     private enum Clock: Hashable, Identifiable {
@@ -62,16 +59,13 @@ struct RemindersView: View {
             if refused {
                 Notice(t("iPhone notifications are off for Sukoon.", "إشعارات سكون مقفولة على الآيفون.", "إشعارات سكون متوقفة على الآيفون."))
             }
-            if notificationError {
-                Notice(t("Couldn’t set iPhone reminders.", "التنبيهات ما اتظبطتش على الآيفون.", "تعذّر ضبط تذكيرات الآيفون."))
-            }
             basalCard
             summaryAndFollowUps
             prickCard
             mealCard
-            SmallNote(t("Reminders that check your logbook or sensor are updated while this page is open.",
-                        "التنبيهات اللي بتراجع السجل أو السينسور بتتحدّث طول ما الصفحة دي مفتوحة.",
-                        "تُحدّث التذكيرات التي تراجع السجل أو المستشعر أثناء فتح هذه الصفحة."))
+            SmallNote(t("Sukoon plans these for the next two days each time you open it.",
+                        "سكون بيظبّط التذكيرات دي لليومين الجايين كل ما تفتحه.",
+                        "يضبط سكون هذه التذكيرات لليومين القادمين كلما فتحته."))
         }
         .sheet(item: $editing, content: clockSheet)
         .task(id: refresh) {
@@ -297,134 +291,7 @@ struct RemindersView: View {
     }
 
     private func updateNotifications() async {
-        let center = UNUserNotificationCenter.current()
-        let status = await center.notificationSettings().authorizationStatus
-        let pending = await center.pendingNotificationRequests()
-        guard !Task.isCancelled else { return }
-        let real = !app.source.isMadeUp && app.own
-        refused = real && status == .denied
-        let allowed = real && (status == .authorized || status == .provisional || status == .ephemeral)
-        let wanted = allowed ? clockRequests() : []
-        let wantedIDs = Set(wanted.map(\.identifier))
-        let existing = Set(pending.map(\.identifier))
-        let removed = existing.filter { $0.hasPrefix("settings-reminder-clock-") && !wantedIDs.contains($0) }
-        center.removePendingNotificationRequests(withIdentifiers: Array(removed))
-        do {
-            for request in wanted where !existing.contains(request.identifier) {
-                guard !Task.isCancelled else { return }
-                try await center.add(request)
-            }
-            if allowed && !app.logbookBroken && !app.offline {
-                try await postDueCheck(center)
-            }
-            if !Task.isCancelled { notificationError = false }
-        } catch {
-            if !Task.isCancelled { notificationError = true }
-        }
-    }
-
-    private func clockRequests() -> [UNNotificationRequest] {
-        let prefix = "settings-reminder-clock-"
-        var requests: [UNNotificationRequest] = []
-        if app.prefs.morningOn {
-            let minute = min(max(app.prefs.morningMinute, 0), 1439)
-            let date = DateComponents(hour: minute / 60, minute: minute % 60)
-            let trigger = UNCalendarNotificationTrigger(dateMatching: date, repeats: true)
-            let body = t("See yesterday’s readings in Trends.", "شوف قرايات امبارح في الاتجاهات.", "راجع قراءات الأمس في الاتجاهات.")
-            requests.append(request(prefix + "morning-\(minute)", morningTitle, body, trigger))
-        }
-        if app.prefs.basalOn && !app.logbookBroken {
-            requests += basalRequests(prefix: prefix)
-        }
-        return requests
-    }
-
-    private func basalRequests(prefix: String) -> [UNNotificationRequest] {
-        let minute = min(max(app.prefs.basalMinute, 0), 1439)
-        let settings = BasalReminderSettings(enabled: true, minuteOfDay: minute)
-        let now = app.now
-        let events = app.mine.filter { $0.at <= now }
-        let next = BasalReminder.nextAt(now: now, minuteOfDay: minute)
-        var times = [next]
-        if let overdue = BasalReminder.overdue(events, settings: settings, now: now), overdue.late < 90 * 60 {
-            times.append(overdue.due)
-        }
-
-        var requests: [UNNotificationRequest] = []
-        for due in times where !BasalReminder.taken(events, now: due) {
-            for offset in 0...3 {
-                let at = due.addingTimeInterval(Double(offset) * 30 * 60)
-                let delay = at.timeIntervalSinceNow
-                guard delay > 0 else { continue }
-                let identifier = prefix + "basal-\(Int(due.timeIntervalSince1970))-\(offset)"
-                let body = t("Check whether you logged your long-acting insulin.",
-                             "شوف لو سجّلت الإنسولين طويل المفعول.",
-                             "تحقّق ممّا إذا كنت قد سجّلت الإنسولين طويل المفعول.")
-                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
-                requests.append(request(identifier, S("reminder_basal_setting"), body, trigger))
-            }
-        }
-        return requests
-    }
-
-    private func postDueCheck(_ center: UNUserNotificationCenter) async throws {
-        let now = app.now
-        let events = app.mine.filter { $0.at <= now }
-        let oldest = now.addingTimeInterval(-3 * 86_400)
-        let previous = sentData.isEmpty ? [:] : try JSONDecoder().decode([String: Date].self, from: sentData)
-        var sent = previous.filter { $0.value >= oldest }
-        let latest = app.feed.readings.last?.at
-        let withoutSensor = latest.map { now.timeIntervalSince($0) >= 30 * 60 } ?? app.loaded
-        let plan = CheckPlan.plan(now: now, events: events, fingerPrickMode: withoutSensor,
-                                  settings: app.prefs.checks, learned: learned, sent: sent)
-        let item = plan.first { $0.at <= now }
-        let next = item.map { ($0.key, checkTitle($0)) } ?? followUp(events, sent: sent)
-        guard let (key, title) = next, !Task.isCancelled else { return }
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
-        try await center.add(request("settings-reminder-check-" + key, title, "", trigger))
-        sent[key] = now
-        sentData = try JSONEncoder().encode(sent)
-    }
-
-    private func checkTitle(_ due: Due) -> String {
-        switch due.kind {
-        case .beforeMeal:
-            S("checks_before_meals")
-        case .afterMeal:
-            S("checks_after_meals")
-        case .bedtime:
-            S("checks_bedtime")
-        case .afterLow:
-            t("Check your glucose again", "افحص السكر تاني", "افحص سكرك مجددًا")
-        case .mealMissing, .dayGaps:
-            t("Forgot to log a meal?", "نسيت تسجّل وجبة؟", "هل نسيت تسجيل وجبة؟")
-        }
-    }
-
-    private func followUp(_ events: [LogEntry], sent: [String: Date]) -> (String, String)? {
-        for entry in events.reversed() {
-            let age = app.now.timeIntervalSince(entry.at)
-            if age > 3 * 3600 { break }
-            let id = entry.id.uuidString
-            if entry.kind == .carb && app.prefs.mealReminder && age >= MealReminder.wait && sent["meal-log-" + id] == nil,
-               MealReminder.needsInsulin(entry, events: events, now: app.now) {
-                return ("meal-log-" + id, t("Check your meal and insulin log.", "راجع تسجيل الوجبة والإنسولين.", "راجع سجل الوجبة والإنسولين."))
-            }
-            if entry.kind == .insulin && app.prefs.doseCheckIns && age >= DoseCheck.noFoodAfter,
-               age <= DoseCheck.noFoodAfter + CheckPlan.grace, sent["dose-log-" + id] == nil,
-               DoseCheck.noFood(entry, events: events, readings: app.feed.readings, now: app.now) {
-                return ("dose-log-" + id, t("Check your food and insulin log.", "راجع تسجيل الأكل والإنسولين.", "راجع سجل الطعام والإنسولين."))
-            }
-        }
-        return nil
-    }
-
-    private func request(_ id: String, _ title: String, _ body: String,
-                         _ trigger: UNNotificationTrigger) -> UNNotificationRequest {
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        return UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+        refused = app.own && !app.source.isMadeUp ? await Reminders.refused() : false
+        await Reminders.refresh(app)
     }
 }

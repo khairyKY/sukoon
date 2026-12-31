@@ -30,6 +30,9 @@ targets:
       - { path: build/words-ar.json, buildPhase: resources }
       - { path: build/words-ar-001.json, buildPhase: resources }
       - { path: build/dishes.json, buildPhase: resources }
+      - { path: Guide/guide-en.json, buildPhase: resources }
+      - { path: Guide/guide-ar.json, buildPhase: resources }
+      - { path: Guide/guide-ar-001.json, buildPhase: resources }
       - { path: build/Sounds, buildPhase: resources, type: folder }
     dependencies: [{ target: SukoonCore }, { target: SukoonWidgets }]
     settings:
@@ -52,6 +55,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSBluetoothAlwaysUsageDescription: Connects to your glucose meter, and to your own sensor in a supervised test.
         NSCameraUsageDescription: Photographs your meal, reads barcodes and nutrition labels, and scans a code from your other phone.
+        NSHealthShareUsageDescription: Brings meals, workouts, steps and water from your other apps into your logbook.
+        NSHealthUpdateUsageDescription: Puts your own glucose readings in Apple Health, for your other apps.
         NSLocationWhenInUseUsageDescription: Works out Ramadan's Fajr and Maghrib times for where you are. Used once, when you ask.
         NSMicrophoneUsageDescription: Hears what you ate, took or did, so you can say it instead of typing.
         NSSpeechRecognitionUsageDescription: Turns what you say into words for your logbook.

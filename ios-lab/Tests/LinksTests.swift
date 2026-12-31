@@ -71,6 +71,7 @@ final class LinksTests: XCTestCase {
         let host = try LibreLinkUp.redirectHost(region: "eu", redirects: 1)
         XCTAssertEqual(host, "https://api-eu.libreview.io")
         XCTAssertThrowsError(try LibreLinkUp.redirectHost(region: "eu", redirects: 2))
+        XCTAssertThrowsError(try LibreLinkUp.redirectHost(region: "x.example/", redirects: 0))
 
         let login = try LibreLinkUp.loginRequest(email: " user@example.com ", password: " pass ")
         XCTAssertEqual(login.url?.absoluteString, "https://api.libreview.io/llu/auth/login")

@@ -25,7 +25,7 @@ struct StatusChip: Identifiable {
             list.append(StatusChip(text: due ? S("chip_ketones_due") : S("chip_sick"), attention: due, action: today))
         }
         if let targets = Goals.targets(p.profile, p.goal) {
-            let stats = todayStats(app.mine, readings: app.feed.readings, now: now)
+            let stats = todayStats(app.mine, readings: app.feed.readings, now: now).merging(app.own ? Health.shared.today : [:]) { a, _ in a }
             let goal: @MainActor () -> Void = { app.open(.goals) }
             if let kcal = targets.kcal {
                 let gym = app.gymToday

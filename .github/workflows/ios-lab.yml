@@ -61,8 +61,10 @@ jobs:
           afinfo "$app/sukoon-alarm.caf" | grep -E "data format|estimated duration"
           test -f "$app/PlugIns/SukoonWidgets.appex/ar.lproj/Localizable.strings"
           # No Apple account here: this only writes down the shared folder both ask for. SideStore reads it and signs for real.
+          # Apple Health is asked for by the app alone; signing drops what the account doesn't have.
+          codesign -f -s - --entitlements ../ios-app/widgets/group.entitlements "$app/PlugIns/SukoonWidgets.appex"
+          codesign -f -s - --entitlements app.entitlements "$app"
           for part in "$app/PlugIns/SukoonWidgets.appex" "$app"; do
-            codesign -f -s - --entitlements ../ios-app/widgets/group.entitlements "$part"
             codesign -d --entitlements - --xml "$part" 2> /dev/null | grep -q group.com.sukoon.app
           done
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/ios-lab/sukoon-iphone.ipa" Payload)

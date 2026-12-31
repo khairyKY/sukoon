@@ -9,6 +9,8 @@ struct Person: Identifiable, Equatable {
     /// The alarms they share with followers; nil = all of them. Urgent low always counts.
     var alarms: [String]?
     var own = false
+    /// Someone from LibreLinkUp or Dexcom, not from Sukoon: the name Feeds knows them by.
+    var feed: String?
 }
 
 struct OnIt: Decodable {

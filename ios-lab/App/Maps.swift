@@ -35,9 +35,10 @@ func siteName(_ raw: String?) -> String? {
 /// The app an imported entry came from.
 func sourceName(_ source: String) -> String {
     switch source {
-    case "com.myfitnesspal.android": "MyFitnessPal"
+    case _ where source.hasPrefix("com.myfitnesspal"): "MyFitnessPal"
     case "com.samsung.android.app.health": "Samsung Health"
     case "com.google.android.apps.fitness": "Google Fit"
+    case _ where source.hasPrefix("com.apple.health"): "Apple Health"
     default: source
     }
 }

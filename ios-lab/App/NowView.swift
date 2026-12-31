@@ -121,7 +121,7 @@ struct NowView: View {
 
     private var stats: some View {
         let chosen = app.prefs.homeStats.compactMap(HomeStat.init(rawValue:))
-        let values = todayStats(app.mine, readings: app.feed.readings, now: app.now)
+        let values = todayStats(app.mine, readings: app.feed.readings, now: app.now).merging(app.own ? Health.shared.today : [:]) { a, _ in a }
         return VStack(alignment: .leading, spacing: 7) {
             Eyebrow(text: S("home_today")) { Button(S("home_choose_stats")) { app.sheet = .stats } }
             LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: chosen.count > 2 ? min(chosen.count, 4) : 2), spacing: 8) {
@@ -146,7 +146,7 @@ struct NowView: View {
             Text(level == .veryLow ? t("Call them now", "اتصل دلوقتي", "اتصل الآن") : t("They're low", "السكر عندهم واطي", "سكرهم منخفض")).font(Look.serif(24)).padding(.bottom, 12)
             if answered == true { Text(t("Sent to \(app.person?.name ?? "")", "اتبعت لـ\(app.person?.name ?? "")", "أُرسل إلى \(app.person?.name ?? "")")) }
             else {
-                Button(t("I'm on it", "هتصرّف", "سأتولى الأمر")) { let id = app.person?.id; Task { let sent = await app.answerOnIt(urgent: level == .veryLow); if app.person?.id == id { answered = sent } } }.buttonStyle(BigButton(fill: Look.redFill))
+                if app.person?.feed == nil { Button(t("I'm on it", "هتصرّف", "سأتولى الأمر")) { let id = app.person?.id; Task { let sent = await app.answerOnIt(urgent: level == .veryLow); if app.person?.id == id { answered = sent } } }.buttonStyle(BigButton(fill: Look.redFill)) }
                 if answered == false { Text(t("Couldn't send it. Check your internet, or call.", "مبعتش. شوف النت عندك، أو اتصل.", "تعذّر الإرسال. تحقّق من الإنترنت لديك، أو اتصل.")).font(.subheadline).foregroundStyle(Look.red).padding(.top, 8) }
             }
         }

@@ -6,6 +6,8 @@ struct SukoonApp: App {
     @StateObject private var app = AppModel.shared
     @AppStorage("lang") private var lang = ""
     @Environment(\.scenePhase) private var phase
+    /// The first start goes on after the sign-in in the middle of it. Someone already signed in never sees it.
+    @State private var starting = false
 
     /// Also when iOS starts the app in the background: this hands a kept Bluetooth connection back to the alarm lab.
     init() { LabDoor.wake() }
@@ -13,8 +15,9 @@ struct SukoonApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if app.signedIn == false, app.source == .cloud { SignInView() }
-                else if app.signedIn == nil, app.source == .cloud { Look.paper.ignoresSafeArea() }
+                if app.signedIn == nil, app.source == .cloud { Look.paper.ignoresSafeArea() }
+                else if app.source == .cloud, !app.prefs.onboarded, starting || app.signedIn == false { Onboarding().onAppear { starting = true } }
+                else if app.signedIn == false, app.source == .cloud { SignInView() }
                 else { Tabs() }
             }
             .environmentObject(app)
@@ -134,7 +137,7 @@ struct PlaceView: View {
     let place: Place
     var body: some View {
         switch place {
-        case .alarms: AlarmsView()
+        case .alarms: Locked(title: S("you_alarms")) { AlarmsView() }
         case .sensor: SensorView()
         case .people: PeopleView()
         case .sensorTest: SensorTestView().environment(\.layoutDirection, .leftToRight)
@@ -145,7 +148,15 @@ struct PlaceView: View {
         case .supplies: SuppliesView()
         case .clinic: ClinicView()
         case .appearance: AppearanceView()
-        default: Page(title: "Soon", bar: false) { EmptyView() }
+        case .meter: MeterView()
+        case .apps: AppsView()
+        case .health: HealthView()
+        case .backup: BackupView()
+        case .widgets: WidgetsView()
+        case .help: HelpView()
+        case .guide(let topic): GuideView(topic: topic)
+        case .profile: ProfileView()
+        case .lock: LockView()
         }
     }
 }
