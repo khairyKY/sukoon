@@ -19,7 +19,7 @@ struct YouView: View {
                 if let file = app.logbookFile, !app.source.isMadeUp {
                     ShareLink(item: file) { Row(title: t("Back up the logbook", "نسخة من السجل")) { Image(systemName: "square.and.arrow.up") } }.buttonStyle(.plain)
                 }
-                Button { lang = arabic ? "en" : "ar" } label: { Row(title: t("Language", "اللغة")) { Chevron(value: t("English", "العربي")) } }.buttonStyle(.plain)
+                Button { lang = arabic ? "en" : "ar"; Task { await app.shareWithWidgets() } } label: { Row(title: t("Language", "اللغة")) { Chevron(value: t("English", "العربي")) } }.buttonStyle(.plain)
             }
             Rows(title: t("Where readings come from", "القرايات جاية منين"), note: t("Sample data is made up. It never sounds a real alarm.", "البيانات التجريبية مش حقيقية، وعمرها ما بترن.")) {
                 Row(t("Sensor on this iPhone", "سينسور على الأيفون ده"), t("Not yet", "لسه"))

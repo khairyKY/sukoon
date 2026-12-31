@@ -5,7 +5,7 @@ name: Sukoon for iPhone
 on:
   push:
     branches: ['feat/iphone-alarm-lab', 'feat/iphone-one-app']
-    paths: ['ios-lab/**', '.github/workflows/ios-lab.yml', 'tools/libre2_reference.py', 'web/config.js']
+    paths: ['ios-lab/**', 'ios-app/widgets/**', 'ios-app/sukoon-widget/**', '.github/workflows/ios-lab.yml', 'tools/libre2_reference.py', 'web/config.js']
   workflow_dispatch:
 
 permissions:
@@ -30,6 +30,9 @@ jobs:
         run: python3 fake/test_sensor.py && python3 handover/test_handover.py
       - name: Check the decoding, login, alarm and history rules
         run: swift test
+      - name: Check what the widgets may claim
+        working-directory: ios-app/widgets
+        run: swiftc ../sukoon-widget/ios/Store.swift Model.swift check/main.swift -o check.out && ./check.out
 
   app:
     runs-on: macos-26
@@ -37,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [iphone, pictures] # side by side: each builds on its own
+        part: [iphone, pictures, widgets] # side by side: each builds on its own
     steps:
       - uses: actions/checkout@v4
       - name: Make the Xcode project
@@ -53,6 +56,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/Sukoon.app" "$app"
           ls "$app"; grep -q "key: 'sb_" "$app/config.js"; test -f "$app/newsreader.ttf"
+          # No Apple account here: this only writes down the shared folder both ask for. SideStore reads it and signs for real.
+          for part in "$app/PlugIns/SukoonWidgets.appex" "$app"; do
+            codesign -f -s - --entitlements ../ios-app/widgets/group.entitlements "$part"
+            codesign -d --entitlements - --xml "$part" 2> /dev/null | grep -q group.com.sukoon.app
+          done
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/ios-lab/sukoon-iphone.ipa" Payload)
       - uses: actions/upload-artifact@v4
         if: matrix.part == 'iphone'
@@ -66,6 +74,20 @@ jobs:
           xcodebuild -project Sukoon.xcodeproj -scheme Sukoon -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO -quiet build
           bash shoot.sh "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/Sukoon.app"
+      - name: Picture every widget
+        if: matrix.part == 'widgets'
+        working-directory: ios-app/widgets
+        run: |
+          xcodegen generate
+          xcodebuild -project Widgets.xcodeproj -scheme Pictures -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/pictures" CODE_SIGNING_ALLOWED=NO -quiet build
+          bash shoot.sh "$RUNNER_TEMP/pictures/Build/Products/Debug-iphonesimulator/Pictures.app"
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.part == 'widgets'
+        with:
+          name: sukoon-widget-pictures
+          path: ios-app/shots
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always() && matrix.part == 'pictures'
         with:

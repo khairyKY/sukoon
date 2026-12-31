@@ -160,6 +160,14 @@ actor Cloud {
         _ = try await rest("responses", body: ["owner": person.uuidString.lowercased(), "kind": urgent ? "URGENT_LOW" : "LOW"])
     }
 
+    /// The widgets' own private read link (the account's "Widget link"), made the first time. Never the sign-in itself.
+    func widgetLink(lang: String) async throws -> Store.Link {
+        struct Row: Decodable { let token: String }
+        let rows: [Row] = try await get("feed_tokens?select=token")
+        let token = if let row = rows.first { row.token } else { try JSONDecoder().decode(String.self, from: await rest("rpc/new_feed_token", body: [:])) }
+        return Store.Link(feed: Self.base.absoluteString + "/functions/v1/nightscout", token: token, lang: lang)
+    }
+
     // MARK: requests
 
     private func get<T: Decodable>(_ path: String) async throws -> T { try JSONDecoder().decode(T.self, from: await rest(path)) }

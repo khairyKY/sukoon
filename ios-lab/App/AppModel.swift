@@ -1,5 +1,6 @@
 import SukoonCore
 import SwiftUI
+import WidgetKit
 
 /// What the screens show, and the alarm that sounds while the app is open. The A23 stays the real alarm.
 @MainActor
@@ -71,6 +72,7 @@ final class AppModel: ObservableObject {
             person = next
             offline = false
             await refresh(all: true)
+            await shareWithWidgets()
         } catch { if user == me { failed(error) } }
         loaded = true
     }
@@ -133,6 +135,13 @@ final class AppModel: ObservableObject {
         return new
     }
 
+    /// The widgets show your own readings, never someone else's. This also redraws them.
+    func shareWithWidgets() async {
+        guard let user = me, people.contains(where: \.own), let link = try? await Cloud.shared.widgetLink(lang: arabic ? "ar" : "en"), user == me else { return }
+        try? Store.save(link)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     // MARK: account
 
     func signedInNow() async { loaded = false; await reload() }
@@ -152,6 +161,8 @@ final class AppModel: ObservableObject {
         loaded = false
         signedIn = false
         defaults.removeObject(forKey: "person")
+        try? Store.save(nil)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     // MARK: alarms, only while the app is open
