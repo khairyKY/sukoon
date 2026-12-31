@@ -181,6 +181,9 @@ final class AppModel: ObservableObject {
 
     /// Longer stretches, for Trends. Kept ten minutes.
     func readings(days: Int) async throws -> [Reading] {
+        #if DEBUG
+        if Demo.on { return (0..<days).reversed().flatMap { back in Demo.readings(now).map { Reading(at: $0.at.addingTimeInterval(-86_400 * Double(back)), mgDl: $0.mgDl + (back * 7) % 23, trend: $0.trend) } } }
+        #endif
         guard days > 1, source == .cloud, let person else { return feed.readings }
         let since = Date().addingTimeInterval(-Double(days) * 86_400)
         if let kept = history[person.id], kept.since <= since.addingTimeInterval(600), kept.asked.timeIntervalSinceNow > -600 { return kept.readings.filter { $0.at >= since } }
@@ -402,6 +405,7 @@ final class AppModel: ObservableObject {
         prefs = Prefs()
         prefs.onboarded = !Demo.screen.hasPrefix("first")
         prefs.goal.kind = .bulk
+        prefs.insightsAcknowledged = true
         prefs.profile = Profile(weightKg: 80, heightCm: 180, ageYears: 29, sex: .male)
         if Demo.screen == "today" { prefs.fasting.on = true; prefs.sickSince = now.addingTimeInterval(-3600) }
         let level = feed.readings.last?.mgDl ?? 0

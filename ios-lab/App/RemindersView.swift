@@ -45,7 +45,7 @@ struct RemindersView: View {
     var body: some View {
         let refresh = Refresh(now: app.now, prefs: app.prefs, own: app.own,
                               sample: app.source.isMadeUp, active: phase == .active)
-        Page(title: t("Reminders", "التنبيهات", "التذكيرات"), bar: false) {
+        Page(title: S("you_reminders"), bar: false) {
             if app.source.isMadeUp {
                 Notice(t("Sample data", "بيانات للتجربة", "بيانات تجريبية"))
             }
@@ -131,7 +131,7 @@ struct RemindersView: View {
                 }
                 .buttonStyle(.plain)
             }
-            Switch(t("Meal without insulin logged", "وجبة من غير إنسولين متسجّل", "وجبة بلا إنسولين مسجّل"),
+            Switch(t("Meal without insulin logged", "وجبة من غير أنسولين متسجّل", "وجبة بلا أنسولين مسجّل"),
                    on: asking($app.prefs.mealReminder))
             Switch(t("Dose check-ins", "متابعة الجرعات", "متابعة الجرعات"),
                    on: asking($app.prefs.doseCheckIns))

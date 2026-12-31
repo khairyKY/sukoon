@@ -551,7 +551,7 @@ private struct FollowedPersonView: View {
                 Text(readingValue(last)).font(Look.figure(62))
                     .foregroundStyle(age <= 10 * 60 ? level.color : Look.sub)
                     .environment(\.layoutDirection, .leftToRight)
-                SmallNote("mg/dL · \(ago(last.at, app.now))")
+                SmallNote("\(S("home_unit_mgdl")) · \(ago(last.at, app.now))")
             } else if readings != nil {
                 SmallNote(S("sharing_no_readings"))
             } else if readProblem == nil {

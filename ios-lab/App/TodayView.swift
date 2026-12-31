@@ -183,7 +183,7 @@ struct StatsSheet: View {
                         } label: {
                             Row(title: stat.label, sub: stat.hint) { Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? Look.green : Look.sub) }
                         }
-                        .buttonStyle(.plain).disabled(!on && picked.count >= MAX_HOME_STATS).opacity(on || picked.count < MAX_HOME_STATS ? 1 : 0.45).accessibilityAddTraits(on ? .isSelected : [])
+                        .buttonStyle(.plain).disabled(!on && picked.count >= MAX_HOME_STATS).opacity(on || picked.count < MAX_HOME_STATS ? 1 : 0.7).accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
             }

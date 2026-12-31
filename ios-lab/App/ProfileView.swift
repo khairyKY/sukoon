@@ -44,7 +44,7 @@ struct ProfileView: View {
                 accountProblem = nil
                 nameEditor = true
             } label: {
-                IconRow(icon: "ic_people", title: S("emergency_your_name"), sub: name) {
+                IconRow(icon: "ic_people", title: t("Your name", "اسمك"), sub: name) {
                     if app.signedIn == true { ProfileArrow() }
                 }
             }
@@ -75,9 +75,9 @@ struct ProfileView: View {
     }
 
     private var editName: some View {
-        Sheet(title: S("emergency_your_name")) {
+        Sheet(title: t("Your name", "اسمك")) {
             Card {
-                TextField(S("emergency_your_name"), text: $draft)
+                TextField(t("Your name", "اسمك"), text: $draft)
                     .textContentType(.name).textInputAutocapitalization(.words)
                     .frame(minHeight: 44).disabled(saving)
             }

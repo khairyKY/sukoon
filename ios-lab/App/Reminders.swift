@@ -374,8 +374,8 @@ enum Reminders {
                     let title = t("Did you eat?", "أكلت؟", "هل أكلت؟")
                     let body = t(
                         "You logged rapid insulin at \(time(entry.at)). Open Sukoon to check your log.",
-                        "سجّلت إنسولين سريع الساعة \(time(entry.at)). افتح سكون وبصّ على السجل.",
-                        "سجّلت إنسولين سريع المفعول عند \(time(entry.at)). افتح سكون لمراجعة السجل."
+                        "سجّلت أنسولين سريع الساعة \(time(entry.at)). افتح سكون وبصّ على السجل.",
+                        "سجّلت أنسولين سريع المفعول عند \(time(entry.at)). افتح سكون لمراجعة السجل."
                     )
                     book("dose-food-\(entry.id.uuidString)", at: due, title, body)
                 }
@@ -528,7 +528,7 @@ enum Reminders {
                    days <= prefs.pickup.remindDays {
                     let key = SuppliesReminder.pickupLine(daysTo: days)
                     if days > 0 {
-                        let locale = Locale(identifier: arabic ? "ar_EG" : "en_GB")
+                        let locale = wordsLocale
                         let weekday = pickup.formatted(.dateTime.weekday(.wide).locale(locale))
                         lines.insert(S(key, weekday), at: 0)
                     } else {

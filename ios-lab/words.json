@@ -11,7 +11,22 @@
  ],
  "alarms_urgent_body": [
   "Below %1$d mg/dL. Can't be turned off. Rings while Sukoon is open, again every 5 minutes.",
-  "أقل من %1$d مجم/دل. مابيتقفلش. بيرن وسكون مفتوح، وبيتكرر كل ٥ دقايق.",
+  "أقل من %1$d ملغم/دل. مابيتقفلش. بيرن وسكون مفتوح، وبيتكرر كل ٥ دقايق.",
   "أقل من %1$d مجم/دل. لا يمكن إيقافه. يرن وسكون مفتوح، ويتكرر كل ٥ دقائق."
+ ],
+ "ob_welcome_body": [
+  "Your glucose, your logbook, and the people who look out for you, in one quiet place.",
+  "سكرك وسجلك والناس اللي بيطمنوا عليك، في مكان واحد هادي.",
+  "سكرك وسجلك والأشخاص الذين يطمئنون عليك، في مكان واحد هادئ."
+ ],
+ "ob_role_body": [
+  "Pick one. You can change it later in You.",
+  "اختار واحدة. تقدر تغيّرها بعدين من حسابي.",
+  "اختر واحدة. يمكنك تغييرها لاحقًا من حسابي."
+ ],
+ "hc_mfp_hint": [
+  "In MyFitnessPal: More → Apps & Devices → Apple Health → Connect, and allow every permission.",
+  "في MyFitnessPal دوس ⁦More → Apps & Devices → Apple Health → Connect⁩، واسمح بكل الأذونات.",
+  "في MyFitnessPal اضغط ⁦More → Apps & Devices → Apple Health → Connect⁩، واسمح بجميع الأذونات."
  ]
 }

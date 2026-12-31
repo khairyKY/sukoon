@@ -224,7 +224,7 @@ struct LowCard: View {
                 Text(arabic ? S("home_do_this_now") : S("home_do_this_now").uppercased()).font(.caption.weight(.semibold)).kerning(arabic ? 0 : 0.8).foregroundStyle(Look.red).padding(.bottom, 4)
                 if again != nil { Text(S("home_treated_action", time(app.treatedAt!), time(again!))) }
                 else if stillLow(brief) { Text(S("home_low_again_action")) }
-                else { Text("\(S("home_low_action_prefix")) \(Text(S("home_low_action_bold")).bold())\(S("home_low_action_suffix"))") }
+                else { Text("\(S("home_low_action_prefix")) \(Text(S("home_low_action_bold")).bold()) \(S("home_low_action_suffix"))") }
                 if case .low(let insulin, _, let breakFast)? = brief {
                     if breakFast { Text(S("home_low_break_fast")).bold().foregroundStyle(Look.red).padding(.top, 8) }
                     if insulin > 0 { Text(S("home_low_insulin", String(format: "%.1f", insulin))).font(.subheadline).foregroundStyle(Look.sub).padding(.top, 8) }
@@ -258,7 +258,7 @@ struct UrgentView: View {
                     TrendArrow(trend: app.feed.trend(now: app.now), size: 42)
                 }
                 .environment(\.layoutDirection, .leftToRight)
-                Text("mg/dL · \(ago(last.at, app.now))")
+                Text("\(S("home_unit_mgdl")) · \(ago(last.at, app.now))")
             }
             Text("\(S("home_urgent_action_prefix")) \(Text(S("home_urgent_action_bold")).bold()) \(S("home_urgent_action_suffix"))").font(.title2).padding(.top, 28)
             Spacer()

@@ -13,9 +13,14 @@ let languages = [("en", "English"), ("ar", "عربي مصري"), ("ar-001", "ا�
 func t(_ english: String, _ egyptian: String, _ standard: String? = nil) -> String {
     switch language {
     case "en": english
-    case "ar-001": standard ?? egyptian
-    default: egyptian
+    case "ar-001": latin(standard ?? egyptian)
+    default: latin(egyptian)
     }
+}
+
+/// One kind of digit everywhere: a glucose number and the words round it never mix 124 with ١٢٤.
+func latin(_ text: String) -> String {
+    String(String.UnicodeScalarView(text.unicodeScalars.map { (0x660...0x669).contains($0.value) ? Unicode.Scalar($0.value - 0x660 + 0x30)! : $0 }))
 }
 
 /// Android's own words (android.py puts them in the app), so both phones always say the same thing.
@@ -66,9 +71,9 @@ enum Words {
 }
 
 /// Android's words by their name there.
-func S(_ key: String, _ values: Any...) -> String { Words.fill(Words.find(key) ?? key, values) }
+func S(_ key: String, _ values: Any...) -> String { latin(Words.fill(Words.find(key) ?? key, values)) }
 /// The form that goes with `count`. Its values are Android's, count first where the words show it.
-func SP(_ key: String, _ count: Int, _ values: Any...) -> String { Words.fill(Words.find(key, count: count) ?? key, values.isEmpty ? [count] : values) }
+func SP(_ key: String, _ count: Int, _ values: Any...) -> String { latin(Words.fill(Words.find(key, count: count) ?? key, values.isEmpty ? [count] : values)) }
 
 struct LanguageMenu<Label: View>: View {
     @AppStorage("lang") private var lang = ""

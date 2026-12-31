@@ -244,6 +244,8 @@ struct EstimateCard: View {
     @State private var fixing: EstimatedFood?
 
     private var total: Double { foods.reduce(0) { $0 + $1.carbs } }
+    /// Starts the line on the right in Arabic: "≈ 60" alone would count as English.
+    private var side: String { arabic ? "\u{200F}" : "" }
 
     var body: some View {
         if let doubt { Notice(doubt) }
@@ -255,7 +257,11 @@ struct EstimateCard: View {
         }
         Card {
             Text(S("entry_carbs")).font(.caption.weight(.semibold)).foregroundStyle(Look.sub)
-            Text("\(foods.contains(where: \.guessed) ? "≈ " : "")\(grouped(total.rounded())) \(LogEntry.Kind.carb.unit)").font(Look.number(46))
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(foods.contains(where: \.guessed) ? "\(side)≈ \(grouped(total.rounded()))" : grouped(total.rounded())).font(Look.number(46))
+                Text(LogEntry.Kind.carb.unit).foregroundStyle(Look.sub)
+            }
+            .accessibilityElement(children: .combine)
             if let range = Estimate.range(foods) {
                 Text(t("Likely \(whole(range))", "غالبًا \(whole(range))", "على الأرجح \(whole(range))")).font(.subheadline).foregroundStyle(Look.sub)
             }
@@ -279,12 +285,12 @@ struct EstimateCard: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(food.item.food.name).font(.body.weight(.semibold))
-                if food.guessed { Tag(S("carb_ai_estimate"), fill: Look.notice, ink: Look.noticeInk) }
+                if food.guessed { Tag(t("Estimate", "تقدير"), fill: Look.notice, ink: Look.noticeInk) }
                 if let size = food.portion { Text(size).font(.footnote).foregroundStyle(Look.sub) }
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 2) {
-                Text("\(food.guessed ? "≈ " : "")\(grouped(food.carbs.rounded())) \(LogEntry.Kind.carb.unit)").font(.body.bold())
+                Text("\(side)\(food.guessed ? "≈ " : "")\(grouped(food.carbs.rounded())) \(LogEntry.Kind.carb.unit)").font(.body.bold())
                 if let range = food.range { Text(whole(range)).font(.footnote).foregroundStyle(Look.sub) }
             }
         }

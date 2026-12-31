@@ -23,7 +23,7 @@ struct InsulinView: View {
     }
 
     var body: some View {
-        Page(title: t("Insulin & doses", "الإنسولين والجرعات", "الإنسولين والجرعات"), bar: false) {
+        Page(title: t("Insulin & doses", "الأنسولين والجرعات", "الأنسولين والجرعات"), bar: false) {
             if app.source.isMadeUp { Notice(t("Sample data", "بيانات للتجربة", "بيانات تجريبية")) }
             timingCard
             SmallNote(t("Dose suggestions stay on the A23.", "اقتراحات الجرعات بتفضل على الـ A23.", "تبقى اقتراحات الجرعات على A23."))
@@ -95,7 +95,7 @@ struct InsulinView: View {
             NavigationLink {
                 RemindersView()
             } label: {
-                IconRow(icon: "ic_bell", title: t("Reminders", "التنبيهات", "التذكيرات"),
+                IconRow(icon: "ic_bell", title: S("you_reminders"),
                         sub: S("reminder_basal_setting")) { Icon("ic_chevron", 16) }
             }
             .buttonStyle(.plain)

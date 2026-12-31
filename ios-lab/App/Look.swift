@@ -179,6 +179,7 @@ struct RoundButton: View {
 
 /// The small word over a group, as on Android.
 struct Eyebrow<Trailing: View>: View {
+    @Environment(\.inCard) private var inCard
     let text: String
     @ViewBuilder let trailing: Trailing
     var body: some View {
@@ -187,7 +188,7 @@ struct Eyebrow<Trailing: View>: View {
             Spacer(minLength: 0)
             trailing.font(.subheadline.weight(.semibold)).foregroundStyle(Look.green)
         }
-        .padding(.horizontal, 4).padding(.top, 6)
+        .padding(.horizontal, inCard ? 0 : 4).padding(.top, 6)
     }
 }
 extension Eyebrow where Trailing == EmptyView { init(_ text: String) { self.init(text: text) { EmptyView() } } }
@@ -210,7 +211,7 @@ struct Flow: Layout {
     var gap: CGFloat = 8
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { place(subviews, in: proposal.width ?? .infinity).size }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let laid = place(subviews, in: bounds.width)
+        let laid = place(subviews, in: bounds.width + 1) // the same width, rounded, must not wrap differently
         for (view, at) in zip(subviews, laid.at) { view.place(at: CGPoint(x: bounds.minX + at.x, y: bounds.minY + at.y), proposal: ProposedViewSize(width: min(view.sizeThatFits(.unspecified).width, bounds.width), height: nil)) }
     }
     private func place(_ views: Subviews, in width: CGFloat) -> (size: CGSize, at: [CGPoint]) {
@@ -281,10 +282,12 @@ struct Stepped: View {
 }
 
 struct SmallNote: View {
+    @Environment(\.inCard) private var inCard
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.footnote).foregroundStyle(Look.sub).padding(.horizontal, 4).frame(maxWidth: .infinity, alignment: .leading) }
+    var body: some View { Text(text).font(.footnote).foregroundStyle(Look.sub).padding(.horizontal, inCard ? 0 : 4).frame(maxWidth: .infinity, alignment: .leading) }
 }
+extension EnvironmentValues { @Entry var inCard = false }
 
 struct Titled<Content: View>: View {
     var title: String?
@@ -309,7 +312,7 @@ struct Card<Content: View>: View {
 
     var body: some View {
         Titled(title: title, note: note) {
-            VStack(alignment: .leading, spacing: 0) { content }
+            VStack(alignment: .leading, spacing: 0) { content }.environment(\.inCard, true)
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(fill, in: .rect(cornerRadius: 26))
         }
     }
@@ -459,7 +462,7 @@ struct GlucoseChart: View {
         .chartXAxis {
             if axes {
                 AxisMarks(values: .automatic(desiredCount: 4)) { mark in
-                    AxisValueLabel { if let d = mark.as(Date.self) { Text(to.timeIntervalSince(from) > 90_000 ? d.formatted(.dateTime.day().month(.abbreviated)) : time(d)) } }
+                    AxisValueLabel(collisionResolution: .greedy) { if let d = mark.as(Date.self), (0.04...0.93).contains(d.timeIntervalSince(from) / to.timeIntervalSince(from)) { Text(to.timeIntervalSince(from) > 90_000 ? d.formatted(.dateTime.day().month(.abbreviated)) : time(d)) } }
                 }
             }
         }

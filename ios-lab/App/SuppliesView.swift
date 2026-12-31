@@ -142,7 +142,7 @@ struct SuppliesView: View {
     }
 
     private func dayChoices(_ choices: [Int]) -> [(Int, String)] {
-        choices.map { ($0, S("pickup_days", $0)) }
+        choices.map { ($0, SP("report_days", $0)) }
     }
 
     private func action(_ title: String, run: @escaping () -> Void) -> some View {

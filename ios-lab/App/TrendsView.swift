@@ -220,7 +220,7 @@ private struct GraphLogStrip: View {
 
     private func mark(_ entry: LogEntry) -> some View {
         let meal = entry.kind == .carb
-        let label = meal ? t("Meal", "وجبة", "وجبة") : t("Insulin", "إنسولين", "إنسولين")
+        let label = meal ? t("Meal", "وجبة", "وجبة") : t("Insulin", "أنسولين", "أنسولين")
         return ZStack {
             Icon(meal ? "ic_food" : "ic_insulin", 12).foregroundStyle(meal ? Look.green : Look.violet)
         }

@@ -317,7 +317,7 @@ private struct GuideDocument {
             ?? bundle.url(forResource: name, withExtension: "json")
         guard let file else { throw CocoaError(.fileNoSuchFile) }
         let data = try Data(contentsOf: file)
-        let content = try JSONDecoder().decode(GuideFile.self, from: data)
+        let content = try JSONDecoder().decode(GuideFile.self, from: Data(latin(String(decoding: data, as: UTF8.self)).utf8))
         return Self(language: language, start: content.start ?? [], groups: content.groups ?? [])
     }
 }

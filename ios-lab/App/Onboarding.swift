@@ -125,7 +125,7 @@ struct Onboarding: View {
             }
         case .permissions:
             stepPage(step, t("Notifications", "الإشعارات", "الإشعارات"),
-                     t("For meal and insulin reminders.", "عشان تذكيرات الأكل والأنسولين.", "لتذكيرات الوجبات والإنسولين."),
+                     t("For meal and insulin reminders.", "عشان تذكيرات الأكل والأنسولين.", "لتذكيرات الوجبات والأنسولين."),
                      button: asked ? S("ob_continue") : t("Turn on", "شغّلها", "تفعيل"), action: {
                          if asked { next(step) } else { Task { _ = await Reminders.ask(); asked = true; next(step) } }
                      }) {

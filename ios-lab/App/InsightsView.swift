@@ -91,8 +91,8 @@ struct InsightsView: View {
 
     private var logScope: String {
         t("Insights only sees meals and insulin logged on this iPhone.",
-          "الأنماط بتشوف بس الوجبات والإنسولين اللي اتسجّلوا على الآيفون ده.",
-          "تقرأ الأنماط فقط الوجبات والإنسولين المسجّلة على هذا الآيفون.")
+          "الأنماط بتشوف بس الوجبات والأنسولين اللي اتسجّلوا على الآيفون ده.",
+          "تقرأ الأنماط فقط الوجبات والأنسولين المسجّلة على هذا الآيفون.")
     }
 
     private var acknowledgement: some View {
@@ -350,8 +350,8 @@ struct InsightsView: View {
         case .logInsulin:
             return (S("in2_act_log_insulin"),
                     t("Choose a meal in your logbook to record insulin you already took.",
-                      "اختار وجبة من السجل وسجّل الإنسولين اللي أخدته.",
-                      "اختر وجبة من السجل لتسجيل الإنسولين الذي أخذته."),
+                      "اختار وجبة من السجل وسجّل الأنسولين اللي أخدته.",
+                      "اختر وجبة من السجل لتسجيل الأنسولين الذي أخذته."),
                     { app.trends = .logbook })
         case .report:
             return (S("in2_act_report"), S("in2_cap_report"), { app.trends = .report })
@@ -758,18 +758,18 @@ private func insightSlot(_ slot: MealSlot) -> String {
 private func overnightDrift(_ drift: Int) -> String {
     if drift > 0 {
         return t("Your glucose rises about \(drift) overnight without logged food or rapid insulin.",
-                 "السكر بيطلع حوالي \(drift) بالليل من غير أكل أو إنسولين سريع متسجّل.",
-                 "يرتفع الغلوكوز بنحو \(drift) ليلًا في غياب طعام أو إنسولين سريع مسجّل.")
+                 "السكر بيطلع حوالي \(drift) بالليل من غير أكل أو أنسولين سريع متسجّل.",
+                 "يرتفع الغلوكوز بنحو \(drift) ليلًا في غياب طعام أو أنسولين سريع مسجّل.")
     }
     return t("Your glucose falls about \(abs(drift)) overnight without logged food or rapid insulin.",
-             "السكر بينزل حوالي \(abs(drift)) بالليل من غير أكل أو إنسولين سريع متسجّل.",
-             "ينخفض الغلوكوز بنحو \(abs(drift)) ليلًا في غياب طعام أو إنسولين سريع مسجّل.")
+             "السكر بينزل حوالي \(abs(drift)) بالليل من غير أكل أو أنسولين سريع متسجّل.",
+             "ينخفض الغلوكوز بنحو \(abs(drift)) ليلًا في غياب طعام أو أنسولين سريع مسجّل.")
 }
 
 private func basalComparison(_ unlogged: Int, _ logged: Int) -> String {
     t("Glucose averaged \(unlogged) over 24 hours when no long-acting insulin was logged, and \(logged) when it was logged.",
-      "متوسط السكر في ٢٤ ساعة كان \(unlogged) لما الإنسولين طويل المفعول ما اتسجّلش، و\(logged) لما اتسجّل.",
-      "بلغ متوسط الغلوكوز خلال ٢٤ ساعة \(unlogged) عند غياب سجل للإنسولين طويل المفعول، و\(logged) عند تسجيله.")
+      "متوسط السكر في ٢٤ ساعة كان \(unlogged) لما الأنسولين طويل المفعول ما اتسجّلش، و\(logged) لما اتسجّل.",
+      "بلغ متوسط الغلوكوز خلال ٢٤ ساعة \(unlogged) عند غياب سجل للأنسولين طويل المفعول، و\(logged) عند تسجيله.")
 }
 
 private func insightSite(_ site: InjectionSite) -> String {
