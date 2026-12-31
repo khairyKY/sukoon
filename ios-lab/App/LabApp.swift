@@ -23,14 +23,22 @@ final class Lab: ObservableObject {
     private init() {
         monitor = (try? JSONDecoder().decode(Monitor.self, from: Data(contentsOf: Self.file))) ?? Monitor()
         newest = monitor.newest
-        link = SensorLink { [weak self] in self?.packet($0) }
+        link = SensorLink(.fake(restoreID: "sukoon-lab", nextLogin: Self.fakeLogin)) { [weak self] in self?.packet($0) }
         log.add("app started", ["running": running, "signatureEnds": signatureEnds()?.formatted(.iso8601) ?? "unknown"])
         // Also when iOS starts the app in the background: this is what hands the connection back.
         if running { link.start() }
         Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.check() }
     }
 
+    /// Saved before it is sent: a number used twice is refused.
+    private static func fakeLogin() -> (count: Int, payload: [UInt8]?)? {
+        let count = UserDefaults.standard.integer(forKey: "loginCount") + 1
+        UserDefaults.standard.set(count, forKey: "loginCount")
+        return (count, Libre2.loginPayload(uid: bytes(hex: FakeSensor.uid), patchInfo: bytes(hex: FakeSensor.patchInfo), count: UInt32(count)))
+    }
+
     func start() {
+        guard !SensorTest.shared.connected else { return }
         Task { @MainActor in
             await alarms.askPermission()
             running = true
@@ -121,6 +129,11 @@ struct LabView: View {
                     Toggle("AlarmKit alarm", isOn: $alarmKit)
                 }
                 .disabled(lab.running)
+                Section {
+                    NavigationLink("Sensor test") { SensorTestView() }.disabled(lab.running)
+                } footer: {
+                    Text(lab.running ? "Stop the alarm test first." : "One supervised test: the hand-over code, then 25 minutes of reading.")
+                }
                 Section("Log") {
                     ShareLink("Share the log", item: log.file)
                     Button("Clear the log", role: .destructive, action: log.clear).disabled(lab.running)

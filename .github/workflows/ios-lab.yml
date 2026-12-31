@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check the pretend sensor
-        run: python3 fake/test_sensor.py
+        run: python3 fake/test_sensor.py && python3 handover/test_handover.py
       - name: Check the decoding, login and alarm rules
         run: swift test
 
@@ -43,7 +43,7 @@ jobs:
       - name: Build for the iPhone (unsigned)
         run: |
           xcodebuild -project SukoonLab.xcodeproj -scheme SukoonLab -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/device" CODE_SIGNING_ALLOWED=NO -quiet build
+            -derivedDataPath "$RUNNER_TEMP/device" CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} -quiet build
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/SukoonLab.app" "$RUNNER_TEMP/ipa/Payload/"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/ios-lab/sukoon-lab.ipa" Payload)

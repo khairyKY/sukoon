@@ -2,7 +2,7 @@ import AVFAudio
 import SwiftUI
 
 /// What happened and when, one JSON line each, in the app's Documents folder (Files app, or Share).
-/// Only fake readings ever get here.
+/// Only fake readings ever get here: a real sensor test logs what happened, never a reading or an ID.
 final class LabLog: ObservableObject {
     static let shared = LabLog()
     let file = URL.documentsDirectory.appending(path: "phone.jsonl")

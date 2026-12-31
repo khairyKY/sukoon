@@ -4,7 +4,7 @@
     python ios-lab/fake/fake_sensor.py --night 20      20 lows spread at random, then steady
 
 Commands: a number (glucose from now on), low (4 minutes at 50, then 110), quiet (stop sending),
-talk (send again), quit. Every event goes to a log file, for score.py.
+talk (send again), code (the practice hand-over code, for the app's Sensor test), quit. Every event goes to a log file, for score.py.
 """
 import argparse
 import json
@@ -75,7 +75,20 @@ class Lab:
         else:
             self.log(kind.lower(), why=rest)
 
+    def code(self):
+        """The practice hand-over: the same code a real one uses, with this made-up sensor's values."""
+        sys.path.insert(0, str(HERE.parent / 'handover'))
+        import handover
+        now = time.time()
+        return handover.payload('fake', s.UID.hex(), s.PATCH.hex(), s.memory().hex(), (now - self.age * 60) * 1000, self.login.last, '', now)
+
     def command(self, text):
+        if text == 'code':
+            # A window of its own, so the sensor keeps its minutes.
+            window = subprocess.Popen([sys.executable, HERE.parent / 'handover/handover.py', '-'], stdin=subprocess.PIPE, text=True)
+            window.stdin.write(self.code())
+            window.stdin.close()
+            return self.log('code shown', age=self.age)
         if text == 'low':
             self.low_left = LOW_MINUTES
         elif text in ('quiet', 'talk'):
@@ -83,7 +96,7 @@ class Lab:
         elif text.isdigit() and int(text) in s.RAW:
             self.level, self.low_left = int(text), 0
         else:
-            print('low, quiet, talk, quit, or a glucose from 20 to 500')
+            print('low, quiet, talk, code, quit, or a glucose from 20 to 500')
             return
         self.log('command', text=text)
 

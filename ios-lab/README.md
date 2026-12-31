@@ -3,13 +3,15 @@
 A test app, not Sukoon. It answers one question: does an iPhone app signed with a free Apple ID make
 noise for every low, all night? The laptop plays a made-up sensor, so nobody has to go low.
 
-**Never rely on it.** It knows only the fake sensor, and it can't find a real one: the two use
-Bluetooth IDs of their own.
+**Never rely on it.** The alarm test knows only the fake sensor, which has Bluetooth IDs of its own.
+Only **Sensor test** can reach a real one: a single supervised test that needs a hand-over code from the
+Android phone, a sensor in its last day, and a passed practice on the same version of the app. It has no alarms.
 
 | Part | What it is |
 |---|---|
 | `Core/` | Decoding, login and alarm rules, the same as the Android app's. `swift test` checks them |
 | `App/` | One plain screen, the Bluetooth link, three ways to make noise, a log |
+| `handover/` | Shows the hand-over code on the laptop. `python handover/test_handover.py` checks it |
 | `fake/` | The fake sensor for Windows, and the scoring. `python fake/test_sensor.py` checks it |
 
 ## A night
@@ -24,3 +26,8 @@ notifications can't be scored this way: listen, or record the room.
 
 Alarm rules come from Android's `AlarmEngine.kt`, plus the unreleased fix that judges a whole packet at
 once. Change the rules and their tests on both sides together.
+
+## A sensor practice
+1. Laptop: `python ios-lab/fake/fake_sensor.py`, then type `code`. A code shows for 90 seconds.
+2. iPhone: Sensor test, Scan the code, Connect. The first reading takes up to two minutes.
+3. Lock the iPhone for 11 minutes. It passes with 8 of the 10 locked minutes.

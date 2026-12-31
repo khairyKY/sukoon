@@ -1,33 +1,50 @@
 import CoreBluetooth
 import SukoonCore
 
-/// Connects to the laptop's pretend sensor and stays connected with the phone locked.
-///
-/// These IDs are the lab's own. Never put a real Libre's (FDE3) here: this app logs in with made-up
-/// values, and must not be able to find the sensor somebody is wearing.
-final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
-    private static let service = CBUUID(string: "8f0b1a50-6c1e-4c57-9d3a-51a9c0de0001")
-    private static let write = CBUUID(string: "8f0b1a50-6c1e-4c57-9d3a-51a9c0de0002")
-    private static let notify = CBUUID(string: "8f0b1a50-6c1e-4c57-9d3a-51a9c0de0003")
+/// Which sensor a link may look for, and how it logs in.
+struct Target {
+    let service, write, notify: CBUUID
+    /// Lets iOS start the app again for this sensor. nil: a closed app stays closed.
+    let restoreID: String?
+    /// nil: anything offering `service` will do. Only the pretend sensor may be found that way.
+    let isIt: ((_ name: String?, _ manufacturerData: [UInt8]?) -> Bool)?
+    /// The next login and its number, saved before it is sent. nil: no tries left.
+    let nextLogin: () -> (count: Int, payload: [UInt8]?)?
 
-    private let uid = bytes(hex: FakeSensor.uid)
-    private let patchInfo = bytes(hex: FakeSensor.patchInfo)
+    /// The laptop's pretend sensor, on Bluetooth IDs of the lab's own: this can't find a real Libre.
+    static func fake(restoreID: String?, nextLogin: @escaping () -> (count: Int, payload: [UInt8]?)?) -> Target {
+        Target(service: CBUUID(string: "8f0b1a50-6c1e-4c57-9d3a-51a9c0de0001"), write: CBUUID(string: "8f0b1a50-6c1e-4c57-9d3a-51a9c0de0002"),
+               notify: CBUUID(string: "8f0b1a50-6c1e-4c57-9d3a-51a9c0de0003"), restoreID: restoreID, isIt: nil, nextLogin: nextLogin)
+    }
+
+    /// The one real sensor a hand-over code names, for the supervised test. Never without an exact match.
+    static func real(_ h: Handover, nextLogin: @escaping () -> (count: Int, payload: [UInt8]?)?) -> Target {
+        Target(service: CBUUID(string: "FDE3"), write: CBUUID(string: "F001"), notify: CBUUID(string: "F002"),
+               restoreID: nil, isIt: h.isSensor, nextLogin: nextLogin)
+    }
+}
+
+/// Connects to one sensor and stays connected with the phone locked.
+final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
+    private let target: Target
     private let log = LabLog.shared
     private let onPacket: ([UInt8]) -> Void
+    private let onNoTriesLeft: () -> Void
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
     private var assembler = PacketAssembler()
     private(set) var running = false
 
-    init(onPacket: @escaping ([UInt8]) -> Void) {
+    init(_ target: Target, onNoTriesLeft: @escaping () -> Void = {}, onPacket: @escaping ([UInt8]) -> Void) {
+        self.target = target
+        self.onNoTriesLeft = onNoTriesLeft
         self.onPacket = onPacket
         super.init()
     }
 
-    /// Creating the manager with this identifier is what lets iOS start the app again for the sensor.
     private func makeCentral() {
         guard central == nil else { return }
-        central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionRestoreIdentifierKey: "sukoon-lab"])
+        central = CBCentralManager(delegate: self, queue: .main, options: target.restoreID.map { [CBCentralManagerOptionRestoreIdentifierKey: $0] })
     }
 
     func start() {
@@ -51,13 +68,15 @@ final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             central.connect(peripheral) // waits as long as it takes
         }
         // A real Libre keeps one address, so waiting for it is enough. Windows changes its address, so scan too.
-        central.scanForPeripherals(withServices: [Self.service])
+        // A Libre 2 Plus doesn't always advertise its service, so a real one is found by its ID, with the app open.
+        central.scanForPeripherals(withServices: target.isIt == nil ? [target.service] : nil,
+                                   options: [CBCentralManagerScanOptionAllowDuplicatesKey: target.isIt != nil])
     }
 
     private func discover(_ p: CBPeripheral) {
-        let listening = p.services?.first { $0.uuid == Self.service }?.characteristics?.first { $0.uuid == Self.notify }?.isNotifying
+        let listening = p.services?.first { $0.uuid == target.service }?.characteristics?.first { $0.uuid == target.notify }?.isNotifying
         if listening == true { return } // iOS kept the link while the app was gone: no new login
-        p.discoverServices([Self.service])
+        p.discoverServices([target.service])
     }
 
     // MARK: central
@@ -77,6 +96,11 @@ final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     func centralManager(_ central: CBCentralManager, didDiscover found: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber) {
         guard running, peripheral?.state != .connected else { return }
+        if let isIt = target.isIt {
+            let data = (advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data).map { [UInt8]($0) }
+            let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? found.name
+            guard isIt(name, data) else { return }
+        }
         if let old = peripheral, old.identifier != found.identifier { central.cancelPeripheralConnection(old) }
         log.add("found", ["rssi": rssi.intValue])
         central.stopScan()
@@ -90,7 +114,7 @@ final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         log.add("connected")
         central.stopScan()
         assembler.reset()
-        p.discoverServices([Self.service])
+        p.discoverServices([target.service])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
@@ -107,26 +131,28 @@ final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     // MARK: peripheral. Login first, notifications once it lands, as on Android.
 
     func peripheral(_ p: CBPeripheral, didModifyServices invalidated: [CBService]) {
-        p.discoverServices([Self.service])
+        p.discoverServices([target.service])
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
-        guard let service = p.services?.first(where: { $0.uuid == Self.service }) else { return drop(p, "no service", error) }
-        p.discoverCharacteristics([Self.write, Self.notify], for: service)
+        guard let service = p.services?.first(where: { $0.uuid == target.service }) else { return drop(p, "no service", error) }
+        p.discoverCharacteristics([target.write, target.notify], for: service)
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        guard let write = service.characteristics?.first(where: { $0.uuid == Self.write }) else { return drop(p, "no login", error) }
-        // Saved before it is sent: a counter used twice is refused.
-        let count = UserDefaults.standard.integer(forKey: "loginCount") + 1
-        UserDefaults.standard.set(count, forKey: "loginCount")
-        guard let payload = Libre2.loginPayload(uid: uid, patchInfo: patchInfo, count: UInt32(count)) else { return drop(p, "bad values", nil) }
-        log.add("login", ["count": count])
+        guard let write = service.characteristics?.first(where: { $0.uuid == target.write }) else { return drop(p, "no login", error) }
+        guard let login = target.nextLogin() else {
+            log.add("no tries left")
+            stop()
+            return onNoTriesLeft()
+        }
+        guard let payload = login.payload else { return drop(p, "bad values", nil) }
+        log.add("login")
         p.writeValue(Data(payload), for: write, type: .withResponse)
     }
 
     func peripheral(_ p: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard error == nil, let notify = characteristic.service?.characteristics?.first(where: { $0.uuid == Self.notify }) else { return drop(p, "login failed", error) }
+        guard error == nil, let notify = characteristic.service?.characteristics?.first(where: { $0.uuid == target.notify }) else { return drop(p, "login failed", error) }
         p.setNotifyValue(true, for: notify)
     }
 
