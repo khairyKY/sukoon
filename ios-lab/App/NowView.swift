@@ -26,7 +26,7 @@ struct NowView: View {
             }
             others
             Card(title: sample ? t("Last 3 hours, sample", "آخر ٣ ساعات، تجريبي") : t("Last 3 hours", "آخر ٣ ساعات")) {
-                GlucoseChart(readings: app.feed.readings, from: app.now.addingTimeInterval(-3 * 3600), to: app.now).frame(height: 120)
+                GlucoseChart(readings: app.feed.readings, from: app.now.addingTimeInterval(-3 * 3600), to: app.now, pricks: sample ? [] : app.pricks).frame(height: 120)
             }
             if app.own { mine } else {
                 Text(t("Sounds only while Sukoon is open here. Keep their emergency contacts set for when it isn't.", "بيرن بس وسكون مفتوح هنا. خلّي جهات الطوارئ عندهم متظبطة للباقي.")).font(.footnote).foregroundStyle(Look.sub)

@@ -27,7 +27,7 @@ struct TrendsView: View {
             Chips(options: [(3, t("3 h", "٣ س")), (12, t("12 h", "١٢ س")), (24, t("24 h", "٢٤ س"))] + (app.source.isMadeUp ? [] : [(168, t("7 d", "٧ أيام")), (336, t("14 d", "١٤ يوم"))]), chosen: $hours)
             Card(title: name, note: t("Touch and hold the line to read any moment.", "دوس مطوّل على الخط عشان تقرا أي لحظة.")) {
                 ZStack {
-                    GlucoseChart(readings: part, from: from, to: app.now, axes: true).opacity(shown == hours ? 1 : 0)
+                    GlucoseChart(readings: part, from: from, to: app.now, pricks: app.pricks, axes: true).opacity(shown == hours ? 1 : 0)
                     if failed { Text(t("Can't reach Sukoon. Check the internet.", "مش قادر أوصل لسكون. اتأكد من النت.")).foregroundStyle(Look.sub) }
                     else if shown != hours { ProgressView() }
                 }

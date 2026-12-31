@@ -70,4 +70,16 @@ final class HistoryTests: XCTestCase {
         XCTAssertNotEqual(Source.cloud.logbookName(user: UUID()), Source.cloud.logbookName(user: UUID()))
         XCTAssertNotEqual(Source.cloud.logbookName(user: UUID()), Source.sample.logbookName(user: UUID()))
     }
+
+    func testRestoringKeepsWhatIsHereAndAddsNothingTwice() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).json")
+        var book = try Logbook(file: file)
+        try book.save(LogEntry(at: t0, kind: .carb, value: 45))
+        let backup = try Data(contentsOf: file)
+        try book.save(LogEntry(at: t0, kind: .insulin, value: 4))
+        try book.save(Logbook.read(backup: backup))
+        XCTAssertEqual(book.entries.count, 2)
+        XCTAssertThrowsError(try Logbook.read(backup: Data("[]".utf8)))
+        XCTAssertThrowsError(try Logbook.read(backup: Data("not a logbook".utf8)))
+    }
 }

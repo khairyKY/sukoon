@@ -53,6 +53,13 @@ public struct Logbook: Sendable {
             ? try JSONDecoder().decode([LogEntry].self, from: Data(contentsOf: file)) : []
     }
 
+    /// A backup made by this app. Throws unless every entry in it makes sense.
+    public static func read(backup: Data) throws -> [LogEntry] {
+        let entries = try JSONDecoder().decode([LogEntry].self, from: backup)
+        guard !entries.isEmpty, entries.allSatisfy(\.isValid) else { throw Problem.notValid }
+        return entries
+    }
+
     /// Adds an entry, or replaces the one with the same id.
     public mutating func save(_ entry: LogEntry) throws { try save([entry]) }
 

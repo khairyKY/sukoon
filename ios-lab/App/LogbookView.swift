@@ -6,6 +6,7 @@ struct LogbookView: View {
     @EnvironmentObject private var app: AppModel
     @State private var show = Show.all
     @State private var asked: LogEntry?
+    @State private var changing: LogEntry?
     @State private var failed = false
 
     private var days: [(day: Date, entries: [LogEntry])] {
@@ -39,8 +40,10 @@ struct LogbookView: View {
             Text(t("Logged on this iPhone. What you log on the A23 stays on the A23.", "متسجّل على الأيفون ده. اللي بتسجّله على الـ A23 بيفضل على الـ A23.")).font(.footnote).foregroundStyle(Look.sub)
         }
         .confirmationDialog(asked.map { "\(title($0)) · \(value($0)) · \(time($0.at))" } ?? "", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), titleVisibility: .visible, presenting: asked) { entry in
+            if AddView.canChange(entry) { Button(t("Change it", "عدّلها")) { changing = entry } }
             Button(t("Delete it", "امسحها"), role: .destructive) { failed = !app.delete(entry) }
         }
+        .sheet(item: $changing) { AddView(changing: $0).environmentObject(app).environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight) }
         .alert(t("It wasn't deleted", "متمسحتش"), isPresented: $failed) { Button(t("OK", "تمام")) {} }
     }
 

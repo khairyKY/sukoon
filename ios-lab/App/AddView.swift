@@ -18,6 +18,29 @@ struct AddView: View {
     @State private var sure = false
     @State private var failed = false
     @State private var lowPrick = false
+    private let old: LogEntry?
+
+    /// Nil adds something new; an entry opens it to change.
+    init(changing old: LogEntry? = nil) {
+        self.old = old
+        guard let old, let kind = Self.what(old) else { return }
+        _what = State(initialValue: kind)
+        _first = State(initialValue: amount(old.value ?? 0))
+        _longActing = State(initialValue: old.kind == .basal)
+        _at = State(initialValue: old.at)
+        _timeChosen = State(initialValue: true)
+    }
+
+    static func canChange(_ entry: LogEntry) -> Bool { what(entry) != nil }
+    private static func what(_ entry: LogEntry) -> What? {
+        switch entry.kind {
+        case .carb: .meal
+        case .insulin, .basal: .insulin
+        case .fingerstick: .prick
+        case .activity: .workout
+        case .note, .ketone, .weight: nil
+        }
+    }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -25,17 +48,17 @@ struct AddView: View {
                 Button { dismiss() } label: { Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44).background(Look.card, in: .circle) }
                     .accessibilityLabel(t("Close", "اقفل"))
                 Spacer()
-                Text(t("Add", "ضيف")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(old == nil ? t("Add", "ضيف") : t("Change", "عدّل")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if timeChosen {
-                    DatePicker("", selection: $at, in: Date().addingTimeInterval(-7 * 86_400)...Date()).labelsHidden()
+                    DatePicker("", selection: $at, in: min(old?.at ?? .distantFuture, Date().addingTimeInterval(-7 * 86_400))...max(old?.at ?? .distantPast, Date())).labelsHidden()
                 } else {
                     Button(t("Now", "دلوقتي")) { at = Date(); timeChosen = true }.font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 44).background(Look.card, in: .capsule)
                         .accessibilityHint(t("Choose another time", "اختار وقت تاني"))
                 }
             }
             .buttonStyle(.plain)
-            Chips(options: [(What.meal, t("Meal", "وجبة")), (.insulin, t("Insulin", "أنسولين")), (.prick, t("Finger-prick", "قياس صباع")), (.workout, t("Workout", "تمرين"))], chosen: $what)
+            if old == nil { Chips(options: [(What.meal, t("Meal", "وجبة")), (.insulin, t("Insulin", "أنسولين")), (.prick, t("Finger-prick", "قياس صباع")), (.workout, t("Workout", "تمرين"))], chosen: $what) }
             if app.source.isMadeUp { Notice(t("Sample data. This goes in the sample logbook.", "بيانات تجريبية. ده هيتسجّل في السجل التجريبي."), fill: Look.sampleFill, ink: .white) }
             else if what == .meal || what == .insulin, app.insulinWorking >= 0.05, let newest = app.entries.last(where: { $0.kind == .insulin && $0.at <= app.now }) {
                 Notice(t("\(amount(app.insulinWorking)) u still working. The last was at \(time(newest.at)), logged here.", "لسه فيه \(amount(app.insulinWorking)) وحدة شغّالة. آخر جرعة الساعة \(time(newest.at))، متسجّلة هنا."), fill: Look.notice, ink: Look.noticeInk)
@@ -44,7 +67,7 @@ struct AddView: View {
                 switch what {
                 case .meal:
                     box(t("Carbs", "كارب"), first, t("g", "جم"), .first)
-                    box(t("Rapid insulin", "أنسولين سريع"), second, t("u", "وحدة"), .second)
+                    if old == nil { box(t("Rapid insulin", "أنسولين سريع"), second, t("u", "وحدة"), .second) }
                 case .insulin: box(longActing ? t("Long-acting", "طويل المفعول") : t("Rapid insulin", "أنسولين سريع"), first, t("u", "وحدة"), .first)
                 case .prick: box(t("Meter", "الجهاز"), first, "mg/dL", .first)
                 case .workout: box(t("Workout", "تمرين"), first, t("min", "دقيقة"), .first)
@@ -115,7 +138,7 @@ struct AddView: View {
 
     private var entries: [LogEntry] {
         let when = timeChosen ? at : Date()
-        func one(_ kind: LogEntry.Kind, _ text: String, _ at: Date) -> LogEntry? { text.isEmpty ? nil : LogEntry(at: at, kind: kind, value: Double(text) ?? -1) }
+        func one(_ kind: LogEntry.Kind, _ text: String, _ at: Date) -> LogEntry? { text.isEmpty ? nil : LogEntry(id: old?.id ?? UUID(), at: at, kind: kind, value: Double(text) ?? -1, note: old?.note) }
         switch what {
         case .meal: return [one(.carb, first, when), one(.insulin, second, when.addingTimeInterval(Double(-before * 60)))].compactMap { $0 }
         case .insulin: return [one(longActing ? .basal : .insulin, first, when)].compactMap { $0 }

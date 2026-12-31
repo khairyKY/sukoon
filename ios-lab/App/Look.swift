@@ -228,6 +228,7 @@ struct GlucoseChart: View {
     let readings: [Reading]
     let from: Date
     let to: Date
+    var pricks: [LogEntry] = []
     var axes = false
     @State private var touched: Date?
 
@@ -243,6 +244,10 @@ struct GlucoseChart: View {
             }
             ForEach(points.filter { Level($0.mgDl) != .inRange }, id: \.at) {
                 PointMark(x: .value("Time", $0.at), y: .value("mg/dL", $0.mgDl)).symbolSize(12).foregroundStyle(Level($0.mgDl).color)
+            }
+            // Finger-pricks as rings beside the line.
+            ForEach(pricks.filter { $0.at >= from && $0.at <= to }) {
+                PointMark(x: .value("Time", $0.at), y: .value("mg/dL", min($0.value ?? 0, Double(top)))).symbol(.circle.strokeBorder(lineWidth: 2)).symbolSize(70).foregroundStyle(Look.ink)
             }
             if let last = points.last {
                 PointMark(x: .value("Time", last.at), y: .value("mg/dL", last.mgDl)).symbolSize(70).foregroundStyle(Level(last.mgDl).color)

@@ -50,6 +50,7 @@ final class AppModel: ObservableObject {
         if Demo.on { return }
         #endif
         await reload()
+        if signedIn == true, let ends = signatureEnds() { await Reminders.renewal(ends) }
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(60))
             if Task.isCancelled { return }
@@ -123,6 +124,7 @@ final class AppModel: ObservableObject {
         treatedAt = nil
         urgentOnScreen = false
         alarms.silence()
+        Reminders.forgetCheck()
     }
 
     /// Longer stretches, for Trends. Kept ten minutes.
@@ -169,8 +171,6 @@ final class AppModel: ObservableObject {
 
     private var rules: AlarmSettings {
         var s = settings
-        s.fastFallEnabled = false // not on the Alarms screen yet
-        s.fastRiseEnabled = false
         guard let person, !person.own else { return s }
         func shares(_ alarm: String) -> Bool { person.alarms?.contains(alarm) ?? true }
         s = AlarmSettings()
@@ -213,6 +213,7 @@ final class AppModel: ObservableObject {
     func treated() {
         treatedAt = Date()
         snooze()
+        Reminders.checkAgain()
     }
 
     func answerOnIt(urgent: Bool) async -> Bool {
@@ -245,6 +246,17 @@ final class AppModel: ObservableObject {
         return true
     }
 
+    /// Adds a backup's entries to this logbook. How many it held, or nil if it can't be used.
+    func restore(from file: URL) -> Int? {
+        let open = file.startAccessingSecurityScopedResource()
+        defer { if open { file.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: file), let old = try? Logbook.read(backup: data), change({ try $0.save(old) }) else { return nil }
+        return old.count
+    }
+
+    /// Finger-pricks to draw on your own graph.
+    var pricks: [LogEntry] { own ? entries.filter { $0.kind == .fingerstick } : [] }
+
     var insulinWorking: Double { InsulinOnBoard.total(entries, now: now, action: InsulinAction()) }
 
     // MARK: settings
@@ -257,6 +269,8 @@ final class AppModel: ObservableObject {
         s.goingLowEnabled = on("alarmGoingLow", true)
         s.signalLossEnabled = on("alarmNoReadings", true)
         s.highEnabled = on("alarmHigh", false)
+        s.fastFallEnabled = on("alarmFastFall", true)
+        s.fastRiseEnabled = on("alarmFastRise", false)
         return s
     }
 
@@ -265,6 +279,8 @@ final class AppModel: ObservableObject {
         defaults.set(s.goingLowEnabled, forKey: "alarmGoingLow")
         defaults.set(s.signalLossEnabled, forKey: "alarmNoReadings")
         defaults.set(s.highEnabled, forKey: "alarmHigh")
+        defaults.set(s.fastFallEnabled, forKey: "alarmFastFall")
+        defaults.set(s.fastRiseEnabled, forKey: "alarmFastRise")
     }
 
     #if DEBUG

@@ -8,6 +8,8 @@ struct YouView: View {
     @EnvironmentObject private var app: AppModel
     @AppStorage("lang") private var lang = ""
     @State private var lab = false
+    @State private var choosing = false
+    @State private var restored: String?
 
     var body: some View {
         Page(title: t("You", "حسابي")) {
@@ -18,6 +20,9 @@ struct YouView: View {
                 link(.people, t("People", "الناس"), app.people.filter { !$0.own }.isEmpty ? "" : "\(app.people.filter { !$0.own }.count)")
                 if let file = app.logbookFile, !app.source.isMadeUp {
                     ShareLink(item: file) { Row(title: t("Back up the logbook", "نسخة من السجل")) { Image(systemName: "square.and.arrow.up") } }.buttonStyle(.plain)
+                }
+                if !app.source.isMadeUp, !app.logbookBroken {
+                    Button { choosing = true } label: { Row(title: t("Restore a logbook", "رجّع سجل قديم")) { Image(systemName: "square.and.arrow.down") } }.buttonStyle(.plain)
                 }
                 Button { lang = arabic ? "en" : "ar"; Task { await app.shareWithWidgets() } } label: { Row(title: t("Language", "اللغة")) { Chevron(value: t("English", "العربي")) } }.buttonStyle(.plain)
             }
@@ -32,6 +37,11 @@ struct YouView: View {
                 link(.log, t("Connection log", "سجل الاتصال"), "")
             }
         }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.json]) { result in
+            guard case .success(let file) = result else { return }
+            restored = app.restore(from: file).map { t("\($0) entries are in your logbook. Nothing was removed.", "\($0) تسجيل بقوا في السجل. مفيش حاجة اتمسحت.") } ?? t("That file isn't a Sukoon logbook. Nothing changed.", "الملف ده مش سجل سكون. مفيش حاجة اتغيّرت.")
+        }
+        .alert(restored ?? "", isPresented: Binding(get: { restored != nil }, set: { if !$0 { restored = nil } })) { Button(t("OK", "تمام")) {} }
         .fullScreenCover(isPresented: $lab) { LabView { lab = false }.environment(\.layoutDirection, .leftToRight) }
     }
 
@@ -65,8 +75,10 @@ struct AlarmsView: View {
                 Row(t("Urgent low", "واطي جدًا"), t("Always on", "شغّال دايمًا"), sub: t("Under 55", "تحت ٥٥"))
                 toggle(t("Low", "واطي"), t("Under 70", "تحت ٧٠"), $app.settings.lowEnabled)
                 toggle(t("Going low soon", "هينزل قريب"), t("Within 20 minutes", "خلال ٢٠ دقيقة"), $app.settings.goingLowEnabled)
+                toggle(t("Falling fast", "بينزل بسرعة"), t("2 mg/dL a minute or more", "٢ في الدقيقة أو أكتر"), $app.settings.fastFallEnabled)
                 toggle(t("No readings", "مفيش قرايات"), t("Nothing for 20 minutes", "مفيش حاجة من ٢٠ دقيقة"), $app.settings.signalLossEnabled)
                 toggle(t("High", "عالي"), t("Over 180", "فوق ١٨٠"), $app.settings.highEnabled)
+                toggle(t("Rising fast", "بيطلع بسرعة"), t("2 mg/dL a minute or more", "٢ في الدقيقة أو أكتر"), $app.settings.fastRiseEnabled)
             }
             Rows {
                 Button {

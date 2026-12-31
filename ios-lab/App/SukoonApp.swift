@@ -1,3 +1,4 @@
+import SukoonCore
 import SwiftUI
 
 @main
@@ -34,6 +35,7 @@ struct Tabs: View {
     @State private var tab = Tab.now
     @State private var path: [Place] = []
     @State private var adding = false
+    @State private var changing: LogEntry? // GitHub's picture of it
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -59,6 +61,7 @@ struct Tabs: View {
         .tint(Look.green)
         .sheet(isPresented: $adding) { AddView().environmentObject(app).environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight) }
         #if DEBUG
+        .sheet(item: $changing) { AddView(changing: $0).environmentObject(app) }
         .onAppear(perform: open)
         #endif
     }
@@ -100,6 +103,7 @@ struct Tabs: View {
         case "sensor": path = [.sensor]
         case "people": path = [.people]
         case "add": adding = true
+        case "change": changing = app.entries.first { $0.kind == .insulin }
         default: break
         }
     }
