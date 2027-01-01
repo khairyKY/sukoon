@@ -112,15 +112,14 @@ final class Alarms {
     func ringClosed(_ alert: SukoonCore.Alert, who: String?) -> Bool {
         let title = [who, alert.type.alarmTitle].compactMap { $0 }.joined(separator: ": ")
         notify(id: "closed", title: title, body: alert.type == .signalLoss ? "" : "\(alert.mgDl) \(S("home_unit_mgdl"))", at: nil)
-        UserDefaults.standard.set([alert.type.rawValue, String(alert.mgDl), who ?? ""], forKey: "alarm-closed-what")
-        if alert.type.loud { book("closed", title: alert.type == .signalLoss ? title : "\(title) \(alert.mgDl)", as: alert.type, at: Date().addingTimeInterval(5)) }
+        if alert.type.loud { book("closed", title: alert.type == .signalLoss ? title : "\(title) \(alert.mgDl)", as: alert.type, mgDl: alert.mgDl, who: who, at: Date().addingTimeInterval(5)) }
         return true
     }
     /// Until every booking has been handed to iOS, so a look isn't over too soon.
     func booked() async { await booking?.value }
 
     /// Four seconds of one sound, at the lowest rank: a real alarm takes over at once, and is never cut off by the end of the test.
-    func test(_ file: URL? = nil) async {
+    @MainActor func test(_ file: URL? = nil) async {
         guard playing == nil, play(.high, file: file, as: Sounding(type: .high, kind: .tryout)) else { return }
         let mine = player
         try? await Task.sleep(for: .seconds(4))
@@ -147,7 +146,8 @@ final class Alarms {
             let player = try file.flatMap { try? AVAudioPlayer(contentsOf: $0) } ?? AVAudioPlayer(data: Self.beep)
             player.numberOfLoops = -1
             player.volume = 1
-            let started = player.play()
+            guard player.play() else { log?.add("sound refused", ["alarm": type.rawValue]); return false } // what sounds now goes on
+            self.player?.stop()
             self.player = player
             playing = type
             say(what)
@@ -158,20 +158,28 @@ final class Alarms {
                 guard let self, self.player === player else { return }
                 let running = player.isPlaying && player.currentTime > 0
                 log?.add(running ? "sound running" : "sound NOT running", [
-                    "alarm": type.rawValue, "started": started, "volume": Double(session.outputVolume),
+                    "alarm": type.rawValue, "volume": Double(session.outputVolume),
                     "route": session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: ","),
                 ])
             }
-            return started
+            return true
         } catch {
             log?.add("sound failed", ["alarm": type.rawValue, "why": (error as NSError).description])
             return false
         }
     }
 
-    /// An alarm ended by itself: only its own sound goes quiet, never another one's.
-    func silence(ended: Set<AlarmType>) {
-        if playing.map(ended.contains) ?? true { silence() }
+    /// One alarm ended or was answered: only its own sound goes quiet, never another one's.
+    func silence(only types: Set<AlarmType>) {
+        if let playing, types.contains(playing) { stopSound() }
+        if booked(slot).map({ types.contains($0.type) }) ?? true { cancel(slot) }
+    }
+    private var slot: String { log == nil ? "closed" : "now" } // the lab's alarms and the app's never touch each other
+
+    /// The iPhone alarm in this slot, as the bar shows it.
+    private func booked(_ slot: String) -> Sounding? {
+        guard let what = UserDefaults.standard.stringArray(forKey: "alarm-\(slot)-what"), what.count == 3, let type = AlarmType(rawValue: what[0]) else { return nil }
+        return Sounding(type: type, mgDl: Int(what[1]), who: what[2].isEmpty ? nil : what[2])
     }
 
     private func stopSound() {
@@ -198,7 +206,7 @@ final class Alarms {
         shown.stop = { [weak self] in
             guard let self else { return }
             guard what.kind != .tryout else { return stopSound() }
-            silence()
+            silence(only: [what.type])
             answered?(what.type)
         }
         SoundingNow.shared.begin(shown, by: ObjectIdentifier(self))
@@ -210,13 +218,12 @@ final class Alarms {
             let mine = UUID()
             for await alarms in AlarmManager.shared.alarmUpdates {
                 let id = UserDefaults.standard.string(forKey: "alarm-closed").flatMap(UUID.init)
-                let what = UserDefaults.standard.stringArray(forKey: "alarm-closed-what") ?? []
-                guard let id, alarms.contains(where: { $0.id == id && $0.state == .alerting }), what.count == 3, let type = AlarmType(rawValue: what[0]) else {
+                guard let id, alarms.contains(where: { $0.id == id && $0.state == .alerting }), var ringing = self?.booked("closed") else {
                     SoundingNow.shared.end(mine)
                     continue
                 }
-                var ringing = Sounding(type: type, mgDl: Int(what[1]), who: what[2].isEmpty ? nil : what[2])
-                ringing.stop = { self?.silence(); self?.answered?(type); SoundingNow.shared.end(mine) }
+                let type = ringing.type
+                ringing.stop = { self?.silence(only: [type]); self?.answered?(type); SoundingNow.shared.end(mine) }
                 SoundingNow.shared.begin(ringing, by: mine)
             }
         }
@@ -224,7 +231,7 @@ final class Alarms {
 
     func silence() {
         stopSound()
-        cancel(log == nil ? "closed" : "now") // the lab's alarms and the app's never touch each other
+        cancel(slot)
     }
 
     // MARK: ahead of time, for when this app is no longer running
@@ -251,6 +258,7 @@ final class Alarms {
             try? AlarmManager.shared.cancel(id: old)
         }
         UserDefaults.standard.removeObject(forKey: "alarm-" + slot)
+        UserDefaults.standard.removeObject(forKey: "alarm-\(slot)-what")
     }
 
     private func notify(id: String, title: String, body: String = "Fake sensor. Not your glucose.", at date: Date?) {
@@ -267,7 +275,7 @@ final class Alarms {
     /// Bookings run one after another, and the new alarm is in place before the old one goes: never a moment with none.
     private var booking: Task<Void, Never>?
 
-    private func book(_ slot: String, title: String, as type: AlarmType, at date: Date) {
+    private func book(_ slot: String, title: String, as type: AlarmType, mgDl: Int? = nil, who: String? = nil, at date: Date) {
         let previous = booking
         let background = UIApplication.shared.beginBackgroundTask()
         booking = Task { @MainActor [log] in
@@ -278,7 +286,11 @@ final class Alarms {
                 try await Self.schedule(id, title: title, as: type, at: date)
                 let old = UserDefaults.standard.string(forKey: key).flatMap(UUID.init)
                 UserDefaults.standard.set(id.uuidString, forKey: key)
-                if let old { try? AlarmManager.shared.cancel(id: old) }
+                UserDefaults.standard.set([type.rawValue, mgDl.map { String($0) } ?? "", who ?? ""], forKey: key + "-what")
+                if let old {
+                    try? AlarmManager.shared.stop(id: old)
+                    try? AlarmManager.shared.cancel(id: old)
+                }
                 if slot == "now" { log?.add("alarmKit booked") }
             } catch {
                 log?.add("alarmKit failed", ["slot": slot, "why": String(describing: error)])

@@ -243,7 +243,7 @@ struct LowCard: View {
                 else { Button(S("home_btn_treated"), action: app.treated).buttonStyle(BigButton(fill: Look.redFill)) }
                 HStack(spacing: 8) {
                     Button(S("home_btn_log_carbs")) { app.sheet = .add(.carb) }.buttonStyle(BigButton(fill: Look.card, ink: Look.ink, height: 50)).disabled(app.logbookBroken)
-                    if again == nil { Button(S("home_btn_snooze_for", length(level == .veryLow ? 5 : app.prefs.alarms.lowSnoozeMinutes)), action: app.snooze).buttonStyle(BigButton(fill: Look.card, ink: Look.ink, height: 50)) }
+                    if again == nil { Button(S("home_btn_snooze_for", choiceLength(level == .veryLow ? 5 : app.snoozeMinutes(.low))), action: app.snooze).buttonStyle(BigButton(fill: Look.card, ink: Look.ink, height: 50)) }
                 }
             }
         }

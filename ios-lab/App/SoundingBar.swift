@@ -90,13 +90,13 @@ struct SoundingBar: View {
     }
     private var minutes: Int { AppModel.shared.snoozeMinutes(what.type) }
     private var button: String {
-        what.kind != .real ? t("Stop", "وقّفه", "إيقاف") : what.type.once ? S("alarm_action_ok") : S("home_btn_snooze_for", length(minutes))
+        what.kind != .real ? t("Stop", "وقّفه", "إيقاف") : what.type.once ? S("alarm_action_ok") : S("home_btn_snooze_for", choiceLength(minutes))
     }
     private var comesBack: String? {
         guard what.kind == .real else { return nil }
         return what.type.once
             ? t("Comes back only if it starts again.", "مش هيرجع غير لو حصل تاني.", "لن يعود إلا إذا بدأ من جديد.")
-            : t("Comes back in \(length(minutes)) if it's still like this and Sukoon is open.", "هيرجع بعد \(length(minutes)) لو لسه كده وسكون مفتوح.", "سيعود بعد \(length(minutes)) إذا استمر ذلك وكان سكون مفتوحًا.")
+            : t("Comes back in \(choiceLength(minutes)) if it's still like this and Sukoon is open.", "هيرجع بعد \(choiceLength(minutes)) لو لسه كده وسكون مفتوح.", "سيعود بعد \(choiceLength(minutes)) إذا استمر ذلك وكان سكون مفتوحًا.")
     }
 
     var body: some View {

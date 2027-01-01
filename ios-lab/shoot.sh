@@ -25,7 +25,7 @@ shot() { # look lang demo screen
   done
   running || { echo "FAIL: $* stopped the app"; exit 1; }
 }
-pages="sensor alarms people insulin reminders meter supplies clinic goals apps health backup appearance widgets help guide guidealarms profile lock"
+pages="sensor alarms people insulin reminders meter supplies clinic goals apps health backup appearance widgets help guide guide-alarms guide-follow guide-trends profile lock"
 sheets="add meal insulindose prick ketone today arrange stats change detail say photo estimate workout dosenow dosemeal doseask dose learning mealless"
 first="first first-role first-sensor first-alarms first-code first-ready signin"
 xcrun simctl ui "$udid" appearance light
@@ -40,7 +40,7 @@ rest)
   shot light ar-001 low now; shot light ar-001 urgent now
   xcrun simctl ui "$udid" appearance dark
   for try in 1 2 3 4 5; do shot dark en calm you; shot dark en calm now; done # twice it stayed blank here
-  for screen in now graph logbook insights you alarms add meal estimate today people goals; do shot dark en calm $screen; done
+  for screen in now graph logbook insights you alarms add meal estimate today people goals guide-safety; do shot dark en calm $screen; done
   shot dark en low now; shot dark ar low now
   xcrun simctl launch --terminate-running-process "$udid" "$id" -demo calm -screen now -lang en -openLab YES > /dev/null; sleep 5
   xcrun simctl io "$udid" screenshot shots/lab.png

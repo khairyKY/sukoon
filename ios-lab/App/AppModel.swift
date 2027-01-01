@@ -100,7 +100,7 @@ final class AppModel: ObservableObject {
             people = found + others
             let chosen = defaults.string(forKey: "person").flatMap(UUID.init)
             let next = people.first { $0.id == chosen } ?? people.first
-            if next?.id != person?.id { clearReadings() }
+            if person != nil, next?.id != person?.id { clearReadings() } // at the start there is nothing to clear, and an alarm may be ringing
             person = next
             offline = false
             await refresh(all: true)
@@ -286,10 +286,11 @@ final class AppModel: ObservableObject {
         // A time ahead of this phone's clock proves nothing, so it can't raise or end an alarm.
         let past = feed.readings.suffix(120).filter { now.timeIntervalSince($0.at) >= -120 }
         let recent = past.filter { now.timeIntervalSince($0.at) <= 30 * 60 || $0 == past.last }
+        guard !recent.isEmpty else { urgentOnScreen = false; return } // just opened: no reading yet, so nothing starts, ends or forgets a snooze
         let before = alarmState
         let result = AlarmEngine.evaluate(Array(recent), now: now, settings: rules, state: alarmState, pausedUntil: own ? prefs.pausedUntil : nil)
         alarmState = result.state
-        if !result.cleared.isEmpty { alarms.silence(ended: result.cleared) }
+        if !result.cleared.isEmpty { alarms.silence(only: result.cleared) }
         if alarmState.activeSince[.urgentLow] == nil || !feed.isFresh(now: now) { urgentOnScreen = false } // an old number is nothing to act on
         if let worst = result.fire.max(by: { $0.type.soundRank < $1.type.soundRank }) {
             let rang = open ? alarms.ring(worst, who: own ? nil : person?.name, prefs) : alarms.ringClosed(worst, who: own ? nil : person?.name)

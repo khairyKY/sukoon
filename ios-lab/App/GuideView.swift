@@ -100,6 +100,7 @@ struct GuideView: View {
     private func article(_ item: GuideTopic, in guide: GuideDocument) -> some View {
         Page(title: "") {
             articleHeader(item)
+            if let drawing = item.drawing { Drawing(drawing) }
             if readFailed { readNotice }
             ForEach(Array((item.sections ?? []).enumerated()), id: \.offset) { _, section in
                 if let heading = section.heading, !heading.isEmpty { Eyebrow(heading) }
@@ -354,6 +355,16 @@ private struct GuideTopic: Decodable, Identifiable {
     var preview: String {
         if let summary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return summary }
         return purpose ?? ""
+    }
+
+    /// Technical topics have none, and a drawing never stands in for a step.
+    var drawing: String? {
+        switch id {
+        case "share": "people"
+        case "mfp": "walk"
+        case "running", "learning", "sites", "range", "calibration", "libre": nil
+        default: id
+        }
     }
 
     var asset: String {
