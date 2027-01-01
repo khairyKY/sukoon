@@ -513,7 +513,7 @@ private struct NumberRow: View {
     /// "1,000" is a thousand in one country and one in another: more than two places is never taken.
     private var typed: Double? {
         let plain = latin(text).replacingOccurrences(of: "٫", with: ".").replacingOccurrences(of: ",", with: ".")
-        return plain.split(separator: ".", omittingEmptySubsequences: false).dropFirst().allSatisfy { $0.count <= 2 } ? Double(plain) : nil
+        return plain.components(separatedBy: ".").dropFirst().allSatisfy { $0.count <= 2 } ? Double(plain) : nil
     }
     private var wrong: Bool { !text.isEmpty && !(typed.map(range.contains) ?? false) }
 
