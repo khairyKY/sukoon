@@ -77,7 +77,7 @@ final class AppModel: ObservableObject {
         plan()
         MeterLink.shared.start(self)
         await Health.shared.sync(self)
-        if signedIn == true, let ends = signatureEnds() { await Reminders.renewal(ends) }
+        if signedIn == true, !Reminders.welcoming, let ends = signatureEnds() { await Reminders.renewal(ends) }
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(60))
             if Task.isCancelled { return }

@@ -6,6 +6,8 @@ import UserNotifications
 /// Local reminders. Planned reminders use only information available when Sukoon plans them.
 enum Reminders {
     private static let prefix = "plan-"
+    /// The first start has its own page for notifications: nothing asks before it, or before someone signs in.
+    @MainActor static var welcoming = false
     private static let askedKey = "reminders.authorizationAsked"
     private static let bookedKey = "reminders.plannedDates"
     private static let horizon: TimeInterval = 48 * 3600
@@ -152,7 +154,7 @@ enum Reminders {
         #if DEBUG
         if Demo.on { return false }
         #endif
-        return app.own && !app.source.isMadeUp && !app.logbookBroken
+        return app.signedIn == true && !welcoming && app.own && !app.source.isMadeUp && !app.logbookBroken
     }
 
     @MainActor

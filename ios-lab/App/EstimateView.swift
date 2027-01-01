@@ -261,7 +261,9 @@ struct EstimateCard: View {
         Card {
             Text(S("entry_carbs")).font(.caption.weight(.semibold)).foregroundStyle(Look.sub)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(foods.contains(where: \.guessed) ? "≈ \(grouped(total.rounded()))" : grouped(total.rounded())).font(Look.number(46))
+                // Its own Text: inside one, "≈ 65" lands the wrong way round in Arabic.
+                if foods.contains(where: \.guessed) { Text(verbatim: "≈").font(Look.number(46)) }
+                Text(grouped(total.rounded())).font(Look.number(46))
                 Text(LogEntry.Kind.carb.unit).foregroundStyle(Look.sub)
             }
             .accessibilityElement(children: .combine)
@@ -293,7 +295,12 @@ struct EstimateCard: View {
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 2) {
-                Text("\u{2066}\(food.guessed ? "≈ " : "")\(grouped(food.carbs.rounded()))\u{2069} \(LogEntry.Kind.carb.unit)").font(.body.bold())
+                HStack(spacing: 4) {
+                    if food.guessed { Text(verbatim: "≈") }
+                    Text(grouped(food.carbs.rounded()))
+                    Text(LogEntry.Kind.carb.unit)
+                }
+                .font(.body.bold()).accessibilityElement(children: .combine)
                 if let range = food.range { Text(whole(range)).font(.footnote).foregroundStyle(Look.sub) }
             }
         }

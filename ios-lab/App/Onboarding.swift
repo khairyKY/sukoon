@@ -30,6 +30,7 @@ struct Onboarding: View {
             }
         }
         .tint(Look.green)
+        .onAppear { Reminders.welcoming = true }.onDisappear { Reminders.welcoming = false }
         .sheet(isPresented: $entering) {
             EnterInviteView { code in
                 let before = Set(app.people.map(\.id))
@@ -49,6 +50,7 @@ struct Onboarding: View {
     }
 
     private func finish() {
+        Reminders.welcoming = false // first: saving the settings below books the reminders
         app.prefs.role = role
         app.prefs.onboarded = true
     }
