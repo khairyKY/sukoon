@@ -159,12 +159,32 @@ struct Page<Content: View, Trailing: View>: View {
                 content
             }
             .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 32)
+            .background(alignment: .top) { BarFollows().frame(width: 1, height: 1).accessibilityHidden(true) }
         }
         .background(Look.paper)
         .foregroundStyle(Look.ink)
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
     }
+}
+/// The glass bar shrinks with the scroll view it knows, and iOS doesn't find ours by itself (a stack with a path, or the strip above Trends). So tell it.
+/// ponytail: a swipe back that is let go of leaves the bar following the page under it until the next page; fix if anyone notices.
+private struct BarFollows: UIViewRepresentable {
+    final class Anchor: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            var scroll: UIScrollView?
+            var next: UIResponder? = superview
+            while let here = next, !(here is UITabBarController) {
+                if scroll == nil { scroll = here as? UIScrollView }
+                if let scroll, let page = here as? UIViewController { page.setContentScrollView(scroll, for: .bottom) }
+                next = here.next
+            }
+        }
+    }
+    func makeUIView(context: Context) -> Anchor { let it = Anchor(); it.isUserInteractionEnabled = false; return it }
+    func updateUIView(_ view: Anchor, context: Context) {}
 }
 extension Page where Trailing == EmptyView {
     init(title: String, @ViewBuilder content: () -> Content) { self.init(title: title, content: content, trailing: { EmptyView() }) }

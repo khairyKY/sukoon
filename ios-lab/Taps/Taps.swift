@@ -72,12 +72,24 @@ final class Taps: XCTestCase {
         picture("now-scrolled")
         tab("You").tap()
         shown("Alarms & sounds")
+        shrinks("bar-small-you")
+        app.buttons["Alarms & sounds"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Hear each alarm"].firstMatch.waitForExistence(timeout: 6))
+        shrinks("bar-small-page")
+        tab("Trends").tap()
+        sleep(1)
+        shrinks("bar-small-trends")
+    }
+    /// Down: only the tab you're on is left. Up again: all three.
+    private func shrinks(_ name: String, line: UInt = #line) {
         app.swipeUp()
         sleep(1)
-        picture("bar-small")
+        picture(name)
+        let others = ["Now", "Trends", "You"].filter { tab($0).exists && tab($0).isHittable }
+        XCTAssertLessThan(others.count, 3, "the bar didn't shrink: \(app.tabBars.firstMatch.debugDescription)", line: line)
         app.swipeDown()
-        XCTAssertTrue(tab("Trends").waitForExistence(timeout: 5))
-        XCTAssertTrue(tab("Trends").isHittable)
+        sleep(1)
+        for name in ["Now", "Trends", "You"] { XCTAssertTrue(tab(name).isHittable, "\(name) didn't come back", line: line) }
     }
 
     func testArabicChosenInSukoonTurnsTheBarRound() {
