@@ -51,9 +51,14 @@ struct NowView: View {
             Spacer(minLength: 0)
             if app.own {
                 Button { app.sheet = .today } label: {
-                    HStack(spacing: 5) { Icon("ic_modes", 19); Text(S("today_title")).font(.subheadline.weight(.semibold)).lineLimit(1) }
-                        .padding(.horizontal, 13).frame(minHeight: 44).background(Look.card, in: .capsule).contentShape(.capsule)
+                    // Large text: the picture alone, rather than half a word.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) { Icon("ic_modes", 19); Text(S("today_title")).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize() }
+                        Icon("ic_modes", 19)
+                    }
+                    .padding(.horizontal, 13).frame(minHeight: 44).background(Look.card, in: .capsule).contentShape(.capsule)
                 }
+                .accessibilityLabel(S("today_title"))
                 RoundButton(icon: "ic_food", label: S("home_add_food")) { app.sheet = .add(.carb) }.disabled(app.logbookBroken)
                 RoundButton(icon: "ic_insulin", label: S("home_add_insulin")) { app.sheet = .add(.insulin) }.disabled(app.logbookBroken)
             }

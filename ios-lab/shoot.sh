@@ -13,7 +13,14 @@ running() { [[ "$(xcrun simctl spawn "$udid" launchctl list)" == *"$id"* ]]; }
 shot() { # look lang demo screen
   xcrun simctl launch --terminate-running-process "$udid" "$id" -demo "$3" -screen "$4" -lang "$2" -AppleLanguages "(${2%%-*})" > /dev/null
   sleep 4
-  xcrun simctl io "$udid" screenshot "shots/$2-$1-$3-$4.png" 2> /dev/null
+  local file="shots/$2-$1-$3-$4.png" waited=4
+  xcrun simctl io "$udid" screenshot "$file" 2> /dev/null
+  # A plain sheet of paper: the app hadn't drawn yet. Say so, wait, and fail if it never draws.
+  while [[ "$(wc -c < "$file")" -lt 100000 ]]; do
+    [[ $waited -lt 16 ]] || { echo "FAIL: $* stayed blank"; exit 1; }
+    sleep 4; waited=$((waited + 4)); echo "slow: $* still blank at $((waited - 4)) s"
+    xcrun simctl io "$udid" screenshot "$file" 2> /dev/null
+  done
   running || { echo "FAIL: $* stopped the app"; exit 1; }
 }
 pages="sensor alarms people insulin reminders meter supplies clinic goals apps health backup appearance widgets help guide guidealarms profile lock"
