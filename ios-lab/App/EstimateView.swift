@@ -380,7 +380,7 @@ struct SaidRows: View {
 
     @ViewBuilder private func page(_ entry: VoiceEntry) -> some View {
         if entry.type == .insulin || entry.type == .basal { EntryView(entry.type) }
-        else { EntryView(again: LogEntry(at: Date(), kind: entry.type, value: entry.amount, note: name(entry), treatment: entry.treatment)) }
+        else { EntryView(again: LogEntry(at: Date(), kind: entry.type, value: entry.amount, note: name(entry), treatment: entry.treatment), heard: entry.estimated) }
     }
 
     private func name(_ entry: VoiceEntry) -> String? {

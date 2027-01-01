@@ -170,6 +170,7 @@ struct BackupView: View {
     }
 
     private func restore(_ item: Import) {
+        app.allLogged = nil // what you said was about the logbook before this
         pending = nil
         guard available, app.me == item.owner else { return }
         let (additions, twins) = item.backup.new(to: app.mine)

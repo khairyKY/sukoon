@@ -250,7 +250,8 @@ extension DoseGate {
     }
 
     public static func lowAt(_ readings: [Reading], _ entries: [LogEntry], now: Date) -> Date? {
-        Dose.lowAt(readings.map { ($0.at, $0.mgDl) } + FingerPricks.of(entries).map { ($0.at, $0.mgDl) }, now: now)
+        // Carbs you logged for a low say there was one, also when nothing measured it.
+        Dose.lowAt(readings.map { ($0.at, $0.mgDl) } + FingerPricks.of(entries).map { ($0.at, $0.mgDl) } + entries.filter { $0.kind == .carb && $0.treatment }.map { ($0.at, 69) }, now: now)
     }
 }
 

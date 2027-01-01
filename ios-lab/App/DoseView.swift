@@ -34,7 +34,9 @@ extension AppModel {
         look()
         guard let had = hadInsulin(meal) else { return nil }
         let s = prefs.dose.sanitized(), slot = InsightEngine.slotFor(hour: Calendar.current.component(.hour, from: meal.at))
-        return MealChange.assess(planned: planned, eaten: meal.value ?? 0, dose: had.units, doseAt: had.at, mealAt: meal.at, now: now, ratio: s[slot], factor: s.correctionFactor,
+        return MealChange.assess(planned: planned, eaten: meal.value ?? 0, dose: had.units, doseAt: had.at, mealAt: meal.at, now: now, 
+                                 // Ate less and no ratio set: what you took for the planned carbs says how much each unit was for. A top-up never comes from that.
+                                 ratio: s[slot] ?? ((meal.value ?? 0) < planned && had.units > 0 ? planned / had.units : nil), factor: s.correctionFactor,
                                  glucose: glucoseNow?.mgDl, action: prefs.insulin, step: s.step, lowSince2h: DoseGate.lowAt(feed.readings, mine, now: now) != nil)
     }
     func watchMeal(until: Date) {
@@ -351,7 +353,7 @@ struct MealChangedView: View {
             Text(S("meal_changed_extra", amount((g.stillActing * 2).rounded() / 2), grams)).font(.subheadline)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(low ? Look.lowCard : Look.notice, in: .rect(cornerRadius: 20))
-        let eat = Button(S("meal_changed_eat", grams)) { app.watchMeal(until: g.by); app.sheet = .again(LogEntry(at: Date(), kind: .carb, value: Double(grams))) }
+        let eat = Button(S("meal_changed_eat", grams)) { app.watchMeal(until: g.by); app.sheet = .again(LogEntry(at: Date(), kind: .carb, value: Double(grams), treatment: true)) }
         let watch = Button(S("meal_changed_watch")) { app.watchMeal(until: g.by); app.sheet = nil }
         if low || near || g.ahead == nil {
             eat.buttonStyle(BigButton())
@@ -508,7 +510,11 @@ private struct NumberRow: View {
     @State private var text = ""
     @FocusState private var typing: Bool
 
-    private var typed: Double? { Double(latin(text).replacingOccurrences(of: "٫", with: ".").replacingOccurrences(of: ",", with: ".")) }
+    /// "1,000" is a thousand in one country and one in another: more than two places is never taken.
+    private var typed: Double? {
+        let plain = latin(text).replacingOccurrences(of: "٫", with: ".").replacingOccurrences(of: ",", with: ".")
+        return plain.split(separator: ".", omittingEmptySubsequences: false).dropFirst().allSatisfy { $0.count <= 2 } ? Double(plain) : nil
+    }
     private var wrong: Bool { !text.isEmpty && !(typed.map(range.contains) ?? false) }
 
     var body: some View {

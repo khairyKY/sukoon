@@ -54,6 +54,12 @@ public enum Modes {
         }
     }
 
+    /// Seconds since local midnight, seconds dropped as Android does: how FastingSettings keeps its times.
+    public static func secondOfDay(_ date: Date, timeZone: TimeZone = .current) -> Int {
+        let c = localCalendar(timeZone).dateComponents([.hour, .minute], from: date)
+        return c.hour! * 3600 + c.minute! * 60
+    }
+
     public static func active(now: Date, zone: TimeZone = .current, manualWorkoutUntil: Date? = nil,
                               manualWorkoutStart: Date? = nil, events: [LogEntry],
                               fasting: FastingSettings = FastingSettings(), sickSince: Date? = nil) -> ActiveModes {

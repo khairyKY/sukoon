@@ -208,6 +208,7 @@ struct EntryView: View {
     @FocusState private var typing: Bool
     /// Insulin you already took, being added: nothing is suggested for it.
     private var taken = false
+    private var unchecked: Double?
 
     /// A rapid dose that was missing from the logbook.
     init(takenAt: Date) {
@@ -233,7 +234,9 @@ struct EntryView: View {
     }
 
     /// The same again, filled in, at the time now.
-    init(again entry: LogEntry) {
+    /// `heard`: its carbs are AI's own estimate of what you said.
+    init(again entry: LogEntry, heard: Bool = false) {
+        unchecked = heard ? entry.value : nil
         kind = entry.kind; old = nil; meal = nil
         _values = State(initialValue: Self.values(entry))
         _note = State(initialValue: entry.note ?? "")
@@ -254,6 +257,7 @@ struct EntryView: View {
         self.init(insulinFor: meal)
         taken = true
         _values = State(initialValue: [.main(.insulin): amount(units)])
+        _used = State(initialValue: amount(units))
     }
 
     init(changing entry: LogEntry) {
@@ -306,6 +310,11 @@ struct EntryView: View {
                             used = amount(units)
                         }
                     }
+                    if changedSince {
+                        Notice(t("Something changed since this dose was suggested. If you haven't taken it yet, clear it and check again. If you have, save what you took.",
+                                 "في حاجة اتغيّرت من ساعة ما الجرعة دي اتقترحت. لو لسه ماخدتهاش، امسحها وراجع تاني. لو خدتها، سجّل اللي خدته.",
+                                 "تغيّر شيء منذ اقتراح هذه الجرعة. إن لم تأخذها بعد فامسحها وتحقق مجددًا، وإن أخذتها فاحفظ ما أخذت."), fill: Look.notice, ink: Look.noticeInk)
+                    }
                     if dosing { WherePanel(kind: .injection, site: $site, open: $siteOpen, suggested: suggestedSite, lastUsed: lastUsed) }
                     if kind == .fingerstick { WherePanel(kind: .finger, site: $site, open: $siteOpen, suggested: suggestedSite, lastUsed: lastUsed) }
                     if kind == .carb, guess.isEmpty { details }
@@ -334,10 +343,6 @@ struct EntryView: View {
             .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
         }
         .onAppear { if old == nil, kind == .carb, app.own, !app.source.isMadeUp, app.feed.isFresh(now: app.now), let now = app.feed.readings.last?.mgDl, now < 70 { treatment = true } }
-        // A suggested dose belongs to the carbs it was worked out from. Change them and it goes.
-        .onChange(of: [values[.main(.carb)], treatment ? "low" : nil, ago.map(String.init), ago == nil ? "\(at.timeIntervalSince1970)" : nil]) {
-            if kind == .carb, let used { if values[.rapid] == used { values[.rapid] = nil }; self.used = nil }
-        }
         .onChange(of: siteOpen) { if siteOpen, mainDose != nil || kind == .fingerstick && valid { active = nil } }
         .alert(t("Is \(amount(biggest)) u right?", "\(amount(biggest)) وحدة صح؟", "هل \(amount(biggest)) وحدة صحيحة؟"), isPresented: $sure) {
             Button(t("Yes, save it", "أيوه، احفظ", "نعم، احفظ"), action: save)
@@ -565,10 +570,17 @@ struct EntryView: View {
         guard app.prefs.dose.enabled, old == nil, !taken, !app.source.isMadeUp else { return false }
         return kind == .insulin || kind == .carb && (!guess.isEmpty || value(.main(.carb)) != nil)
     }
+    /// The dose you took over no longer follows from what's here. It stays: you may have injected it already.
+    private var changedSince: Bool {
+        guard let used, values[kind == .carb ? .rapid : .main(.insulin)] == used else { return false }
+        if taken { return app.doseHold != nil }
+        return noDose != nil || app.doseAnswer(carbs: kind == .carb ? value(.main(.carb)) : meal?.value, meal: kind == .carb ? entries.first : meal)?.suggestion.map { amount($0.units) } != used
+    }
     /// What this entry itself still has to settle before anything is worked out from it.
     private var noDose: String? {
         if !guess.isEmpty { return t("Check the carbs and tap Use first. No dose comes from an estimate you haven't accepted.", "راجع الكارب ودوس استخدم الأول. مفيش جرعة بتتحسب من تقدير إنت لسه ماوافقتش عليه.", "راجع الكربوهيدرات واضغط «استخدم» أولًا. لا تُحسب جرعة من تقدير لم توافق عليه.") }
         if treatment { return t("These carbs treat a low, so no insulin is suggested for them.", "الكارب ده علاج لهبوط، فمفيش أنسولين مقترح ليه.", "هذه الكربوهيدرات لعلاج هبوط، فلا يُقترح لها أنسولين.") }
+        if let unchecked, value(.main(.carb)) == unchecked { return t("These carbs are only an estimate. Type them yourself to get a suggestion.", "الكارب ده تقدير بس. اكتبه بنفسك عشان يطلعلك اقتراح.", "هذه الكربوهيدرات تقدير فقط. اكتبها بنفسك ليظهر اقتراح.") }
         if said.contains(where: { $0.type == .insulin }) { return t("You said you took rapid insulin. Log it first, so it isn't taken twice.", "إنت قلت إنك خدت أنسولين سريع. سجّله الأول عشان مايتاخدش مرتين.", "ذكرتَ أنك أخذت أنسولينًا سريعًا. سجّله أولًا حتى لا يؤخذ مرتين.") }
         if kind == .insulin, when.timeIntervalSinceNow < -90 { return t("A dose is only suggested for now. This one is set to an earlier time.", "الجرعة بتتقترح لدلوقتي بس. دي وقتها بدري عن كده.", "تُقترح الجرعة للحظة الحالية فقط. هذه بوقت سابق.") }
         return nil

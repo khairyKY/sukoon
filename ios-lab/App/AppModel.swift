@@ -183,6 +183,8 @@ final class AppModel: ObservableObject {
         looking = was
     }
 
+    private var clockOffset: Double?
+
     private func clearReadings() {
         feed = Feed(source: source, readings: [])
         onIt = []
@@ -261,10 +263,20 @@ final class AppModel: ObservableObject {
     @Published var learned: RatioLearner.Report?
 
     /// Right before something is worked out or used: a screen can be as old as the last time Sukoon was open.
-    func look() { now = Date() }
+    func look() {
+        now = Date()
+        // The clock was moved: nothing timed by it still holds. This count goes on while the iPhone sleeps, and no setting changes it.
+        let offset = now.timeIntervalSince1970 - Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9
+        let before = clockOffset
+        clockOffset = offset
+        guard let before, abs(offset - before) > 30 else { return }
+        clearReadings()
+        sensorRead()
+        Task { await refresh(all: true) }
+    }
 
     func tick() {
-        now = Date()
+        look()
         if source == .sample, now.timeIntervalSince(feed.readings.last?.at ?? .distantPast) >= 60 { feed = SampleData.day(endingAt: now) }
         let open = UIApplication.shared.applicationState == .active
         if !source.isMadeUp, open || looking { LiveReading.show(prefs.liveActivity && own ? feed.readings.last : nil, now: now) }
@@ -379,9 +391,8 @@ final class AppModel: ObservableObject {
     var modes: ActiveModes {
         var fasting = prefs.fasting
         if let place = prefs.place, let day = PrayerTimes.of(Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: now), lat: place.lat, lng: place.lng, method: place.method) {
-            func minute(_ date: Date) -> Int { let c = Calendar.current.dateComponents([.hour, .minute], from: date); return c.hour! * 60 + c.minute! }
-            fasting.suhoorEnds = minute(day.fajr)
-            fasting.iftar = minute(day.maghrib)
+            fasting.suhoorEnds = Modes.secondOfDay(day.fajr)
+            fasting.iftar = Modes.secondOfDay(day.maghrib)
         }
         var m = Modes.active(now: now, manualWorkoutUntil: prefs.workoutUntil, manualWorkoutStart: prefs.workoutStart, events: mine, fasting: fasting, sickSince: prefs.sickSince)
         m.mealWatchUntil = Modes.mealWatch(until: prefs.mealWatchUntil, start: prefs.mealWatchStart, events: mine, now: now)

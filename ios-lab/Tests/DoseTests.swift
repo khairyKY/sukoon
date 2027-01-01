@@ -215,6 +215,17 @@ final class DoseTests: XCTestCase {
         XCTAssertNil(gate([dose, LogEntry(at: now, kind: .insulin, value: 1)], yes)) // one more is counted, not missing
     }
 
+    func testCarbsForALowCountAsALow() {
+        let juice = LogEntry(at: ago(30), kind: .carb, value: 15, treatment: true)
+        XCTAssertEqual(DoseGate.lowAt([], [juice], now: now), juice.at)
+        XCTAssertNil(DoseGate.lowAt([], [LogEntry(at: ago(30), kind: .carb, value: 15)], now: now))
+    }
+
+    func testPrayerTimesFromTheSkyStillCutSuhoor() {
+        let fajr = now.addingTimeInterval(-10 * 3600 + 42) // 05:00:42
+        XCTAssertEqual(Modes.secondOfDay(fajr, timeZone: utc), 5 * 3600)
+    }
+
     func testOldOrMissingReadingsGiveNoNumber() {
         XCTAssertEqual(gate([], confirm(), readings: []), .noReading)
         XCTAssertEqual(gate([], confirm(), readings: [Reading(at: ago(11), mgDl: 150, trend: 0)]), .noReading)

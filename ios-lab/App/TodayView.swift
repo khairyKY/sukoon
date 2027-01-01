@@ -22,7 +22,7 @@ struct StatusChip: Identifiable {
         if m.workingOut { list.append(StatusChip(text: "\(m.workoutUntil.map { S("chip_workout", time($0)) } ?? S("today_workout")) · \(t("low alarm \(app.lowNow.line)", "تنبيه الهبوط \(app.lowNow.line)", "منبّه الانخفاض \(app.lowNow.line)"))", always: true, action: today)) }
         if let until = m.mealWatchUntil { list.append(StatusChip(text: S("chip_meal_watch", time(until)), attention: true, action: today)) }
         if !m.workingOut, m.nightWatch { list.append(StatusChip(text: S("chip_late_low", app.lowNow.line), always: true, action: today)) }
-        if m.fastingNow { list.append(StatusChip(text: S("chip_fasting", time(minute: m.fasting.iftar)), action: today)) }
+        if m.fastingNow { list.append(StatusChip(text: S("chip_fasting", time(minute: m.fasting.iftar / 60)), action: today)) }
         if m.sick {
             let due = max(app.mine.last { $0.kind == .ketone }?.at ?? .distantPast, m.sickSince!) <= now.addingTimeInterval(-Modes.KETONES_EVERY)
             list.append(StatusChip(text: due ? S("chip_ketones_due") : S("chip_sick"), attention: due, action: today))
@@ -62,7 +62,7 @@ struct TodaySheet: View {
                 }
             }
             Rows {
-                Switch(S("today_fasting"), sub: m.fasting.on ? S("today_fasting_times", time(minute: m.fasting.suhoorEnds), time(minute: m.fasting.iftar)) : nil, on: $app.prefs.fasting.on)
+                Switch(S("today_fasting"), sub: m.fasting.on ? S("today_fasting_times", time(minute: m.fasting.suhoorEnds / 60), time(minute: m.fasting.iftar / 60)) : nil, on: $app.prefs.fasting.on)
                 Switch(S("today_sick"), sub: ketones, on: Binding(get: { app.prefs.sickSince != nil }, set: { app.prefs.sickSince = $0 ? Date() : nil }))
                 if m.sick { Button { app.sheet = .add(.ketone) } label: { Row(title: S("modes_log_ketones")) { Icon("ic_plus", 18) }.foregroundStyle(Look.green) }.buttonStyle(.plain) }
             }
