@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Pictures of every screen on a simulator, with made-up numbers: English and Arabic, day and night. shots/
+# shoot.sh APP en|ar|rest: a third each, so three machines can work at once.
 set -euo pipefail
-id=com.sukoon.app; mkdir -p shots
+id=com.sukoon.app; part="$2"; mkdir -p shots
 udid="$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 phones = [d for r, ds in reversed(json.load(sys.stdin)["devices"].items()) if "iOS" in r for d in ds if d["name"].startswith("iPhone")]
@@ -19,19 +20,24 @@ pages="sensor alarms people insulin reminders meter supplies clinic goals apps h
 sheets="add meal insulindose prick ketone today arrange stats change detail say photo estimate"
 first="first first-role first-sensor first-alarms first-code first-ready signin"
 xcrun simctl ui "$udid" appearance light
-for lang in en ar; do
-  for screen in now graph logbook insights report ask you log $sheets $pages $first; do shot light $lang calm $screen; done
-  shot light $lang low now; shot light $lang urgent now
-done
-shot light en sample now; shot light en follow now; shot light en old now
-for screen in now graph logbook you alarms people add estimate guide first signin; do shot light ar-001 calm $screen; done
-shot light ar-001 low now; shot light ar-001 urgent now
-xcrun simctl ui "$udid" appearance dark
-for screen in now graph logbook insights you alarms add meal estimate today people goals; do shot dark en calm $screen; done
-shot dark en low now; shot dark ar low now
-xcrun simctl launch --terminate-running-process "$udid" "$id" -demo calm -screen now -lang en -openLab YES > /dev/null; sleep 5
-xcrun simctl io "$udid" screenshot shots/lab.png
-# And the way it really starts: nobody signed in, no made-up numbers.
-xcrun simctl launch --terminate-running-process "$udid" "$id" > /dev/null; sleep 5
-xcrun simctl io "$udid" screenshot shots/first-start.png
+case "$part" in
+en|ar)
+  for screen in now graph logbook insights report ask you log $sheets $pages $first; do shot light "$part" calm $screen; done
+  shot light "$part" low now; shot light "$part" urgent now
+  ;;
+rest)
+  shot light en sample now; shot light en follow now; shot light en old now
+  for screen in now graph logbook you alarms people add estimate guide first signin; do shot light ar-001 calm $screen; done
+  shot light ar-001 low now; shot light ar-001 urgent now
+  xcrun simctl ui "$udid" appearance dark
+  for screen in now graph logbook insights you alarms add meal estimate today people goals; do shot dark en calm $screen; done
+  shot dark en low now; shot dark ar low now
+  xcrun simctl launch --terminate-running-process "$udid" "$id" -demo calm -screen now -lang en -openLab YES > /dev/null; sleep 5
+  xcrun simctl io "$udid" screenshot shots/lab.png
+  # And the way it really starts: nobody signed in, no made-up numbers.
+  xcrun simctl launch --terminate-running-process "$udid" "$id" > /dev/null; sleep 5
+  xcrun simctl io "$udid" screenshot shots/first-start.png
+  ;;
+*) echo "FAIL: unknown part $part"; exit 1 ;;
+esac
 running || { echo 'FAIL: the app does not start'; exit 1; }
