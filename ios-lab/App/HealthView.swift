@@ -13,6 +13,7 @@ struct HealthView: View {
             } else if !health.available {
                 Notice(S("hc_unavailable"))
             } else if !health.on {
+                Drawing("walk")
                 SmallNote(t("Brings in meals and workouts from other apps, and shares your readings with them.",
                             "بيجيب الوجبات والتمارين من الأبلكيشنات التانية، وبيديها قراياتك.",
                             "يجلب الوجبات والتمارين من التطبيقات الأخرى، ويشارك قراءاتك معها."))

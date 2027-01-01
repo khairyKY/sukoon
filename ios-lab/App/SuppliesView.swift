@@ -27,6 +27,7 @@ struct SuppliesView: View {
                 Notice(t("Couldn’t read the logbook.", "السجل ما اتقراش.", "تعذّرت قراءة السجل."))
             }
             if let problem { Notice(problem) }
+            if app.prefs.stock.isEmpty { Drawing("supplies") }
             ForEach(PenKind.allCases, id: \.rawValue) { kind in
                 if let stock = app.prefs.stock[kind.rawValue] {
                     penCard(kind, stock)
