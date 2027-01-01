@@ -37,6 +37,7 @@ final class HandoverTests: XCTestCase {
         XCTAssertEqual(refusal(code(left: 0)), .age)
         XCTAssertEqual(refusal(code(patch: "E50003000000")), .values)
         XCTAssertEqual(refusal(code(count: -1)), .values)
+        XCTAssertEqual(refusal(code().replacingOccurrences(of: "\"start\":", with: "\"start\":9e99,\"was\":")), .unreadable, "must not crash")
         var broken = bytes(hex: FakeSensor.memory)
         broken[330] ^= 1
         XCTAssertEqual(refusal(code(memory: broken)), .values)
@@ -94,6 +95,9 @@ final class HandoverTests: XCTestCase {
         XCTAssertTrue(run([0, 1, 2, 4, 5, 6, 8, 9]).passed(now: end))
         XCTAssertFalse(run([0, 1, 2, 4, 5, 6, 8]).passed(now: end))
         XCTAssertFalse(run(Array(0..<10), unlockedFrom: 5).passed(now: end), "unlocked half-way")
+        var again = run(Array(0..<10))
+        again.unlocked()
+        XCTAssertEqual(again.locked(now: end), .notYet, "picked up in between: the ten minutes start over")
         XCTAssertFalse(run([0, 0, 1, 2, 3, 4, 5, 6]).passed(now: end), "the same minute twice counts once")
     }
 }
@@ -117,6 +121,8 @@ extension HandoverTests {
         XCTAssertEqual([kept.nextLogin(), kept.nextLogin(), kept.nextLogin()], [first + 1, first + 2, nil])
         kept.heard()
         XCTAssertEqual(kept.nextLogin(), first + 3)
+        var later = try KeptSensor(code: code(kind: "fake", left: 600), now: now, after: first + 3) // the same code scanned again
+        XCTAssertEqual(later.nextLogin(), first + 4)
     }
 
     func testReadingsComeBackFromTheirLines() {

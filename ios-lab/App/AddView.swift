@@ -192,6 +192,8 @@ struct EntryView: View {
     @State private var lowPrick = false
     @State private var askDelete = false
     @State private var tookInsulin: LogEntry?
+    /// The suggested dose that was taken over, as typed.
+    @State private var used: String?
     @State private var plate: [PlateItem] = []
     /// The food picker: false opens on search, true on the barcode.
     @State private var picking: Bool?
@@ -301,6 +303,7 @@ struct EntryView: View {
                         DoseLine(carbs: kind == .carb ? value(.main(.carb)) : meal?.value, meal: kind == .carb ? entries.first : meal, why: noDose) { units in
                             values[kind == .carb ? .rapid : .main(.insulin)] = amount(units)
                             before = 0; active = nil; siteOpen = true
+                            used = amount(units)
                         }
                     }
                     if dosing { WherePanel(kind: .injection, site: $site, open: $siteOpen, suggested: suggestedSite, lastUsed: lastUsed) }
@@ -331,6 +334,10 @@ struct EntryView: View {
             .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
         }
         .onAppear { if old == nil, kind == .carb, app.own, !app.source.isMadeUp, app.feed.isFresh(now: app.now), let now = app.feed.readings.last?.mgDl, now < 70 { treatment = true } }
+        // A suggested dose belongs to the carbs it was worked out from. Change them and it goes.
+        .onChange(of: [values[.main(.carb)], treatment ? "low" : nil, ago.map(String.init), ago == nil ? "\(at.timeIntervalSince1970)" : nil]) {
+            if kind == .carb, let used { if values[.rapid] == used { values[.rapid] = nil }; self.used = nil }
+        }
         .onChange(of: siteOpen) { if siteOpen, mainDose != nil || kind == .fingerstick && valid { active = nil } }
         .alert(t("Is \(amount(biggest)) u right?", "\(amount(biggest)) وحدة صح؟", "هل \(amount(biggest)) وحدة صحيحة؟"), isPresented: $sure) {
             Button(t("Yes, save it", "أيوه، احفظ", "نعم، احفظ"), action: save)

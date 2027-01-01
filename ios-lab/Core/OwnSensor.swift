@@ -9,15 +9,16 @@ public enum RealSensor {
 /// A sensor this iPhone stays connected to: its hand-over and the login numbers used. Kept in the Keychain, never logged or sent.
 public struct KeptSensor: Codable, Sendable {
     private let code: String
-    private var last: Int
+    public private(set) var last: Int
     /// Logins since the last good packet. A sensor that keeps refusing is left alone.
     public private(set) var failed = 0
 
-    public init(code: String, now: Date, realMayStay: Bool = RealSensor.mayStay) throws {
+    /// `after`: the highest login number this iPhone already used on the practice sensor.
+    public init(code: String, now: Date, after: Int = 0, realMayStay: Bool = RealSensor.mayStay) throws {
         let h = try Handover.read(code, now: now)
         guard h.kind == .fake || realMayStay else { throw Handover.Refusal.locked }
         self.code = code
-        last = h.count
+        last = max(h.count, after)
     }
 
     /// Nil when it can't be read, its values don't check out, or it's a real one while the lock is on.

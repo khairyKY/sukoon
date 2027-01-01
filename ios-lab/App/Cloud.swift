@@ -216,9 +216,12 @@ enum Keychain {
         SecItemCopyMatching(query(name).merging([kSecReturnData: true]) { $1 } as CFDictionary, &found)
         return found as? Data
     }
-    static func write(_ name: String, _ data: Data?) {
-        SecItemDelete(query(name) as CFDictionary)
-        guard let data else { return }
-        SecItemAdd(query(name).merging([kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) { $1 } as CFDictionary, nil)
+    /// True once it's stored. Changed in place, so a crash half-way never loses what was there.
+    @discardableResult static func write(_ name: String, _ data: Data?) -> Bool {
+        guard let data else { return SecItemDelete(query(name) as CFDictionary) == errSecSuccess }
+        let new: [CFString: Any] = [kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        let changed = SecItemUpdate(query(name) as CFDictionary, new as CFDictionary)
+        guard changed == errSecItemNotFound else { return changed == errSecSuccess }
+        return SecItemAdd(query(name).merging(new) { $1 } as CFDictionary, nil) == errSecSuccess
     }
 }

@@ -48,6 +48,8 @@ public struct Handover: Decodable, Sendable {
         count = try c.decode(Int.self, forKey: .count)
         address = Self.plain(try c.decode(String.self, forKey: .mac))
         madeAt = Date(timeIntervalSince1970: try c.decode(Double.self, forKey: .at))
+        // Made-up times far out of range would crash the sums on them.
+        guard [sensorStart, madeAt].allSatisfy({ (0...100_000_000_000).contains($0.timeIntervalSince1970) }) else { throw Refusal.unreadable }
     }
 
     public static func read(_ text: String, now: Date) throws -> Handover {
@@ -71,7 +73,7 @@ public struct Handover: Decodable, Sendable {
     func checkValues() throws {
         guard uid.count == 8, uid[7] == 0xE0, [0x07, 0x7A].contains(uid[6]),
               patchInfo.count >= 6, [0x9D, 0xC5, 0xC6, 0x7F].contains(patchInfo[0]),
-              fram.count == 344, Libre2.framCrcValid(fram), calibration.valid,
+              fram.count == 344, Libre2.framCrcValid(fram), calibration.valid, calibration.i4 > max(0, calibration.i3), // or more sugar would read as less
               (0..<1_000_000).contains(count), kind == .fake || address.count == 12
         else { throw Refusal.values }
         // The made-up sensor's identity can't be passed off as a real one, or the other way round.
@@ -124,6 +126,8 @@ public struct TestRecord: Sendable {
     public init() {}
 
     public var received: Int { Set(packets.map(\.age)).count }
+    /// The phone was unlocked: the locked minutes start over.
+    public mutating func unlocked() { packets = packets.map { Packet(at: $0.at, age: $0.age, locked: false) } }
     public mutating func add(at: Date, age: Int, locked: Bool) { packets.append(Packet(at: at, age: age, locked: locked)) }
 
     /// How many of the ten minutes after the first locked packet arrived with the phone still locked.

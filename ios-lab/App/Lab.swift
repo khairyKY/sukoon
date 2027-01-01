@@ -65,6 +65,7 @@ final class Lab: ObservableObject {
     func start() {
         guard !SensorTest.shared.connected else { return }
         Task { @MainActor in
+            guard OwnSensor.shared.source == nil else { tryFailed = "Let go of the practice sensor under You, Sensor first."; return }
             await alarms.askPermission()
             running = true
             UserDefaults.standard.set(true, forKey: "running")

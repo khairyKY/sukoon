@@ -30,15 +30,19 @@ final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private let log = LabLog.shared
     private let onPacket: ([UInt8]) -> Void
     private let onNoTriesLeft: () -> Void
+    /// Asked before anything that holds on to the sensor: true once its time is up. Timers stand still while the phone is locked.
+    private let isOver: () -> Bool
+    private var lastHeard = Date()
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
     private var assembler = PacketAssembler()
     private(set) var running = false
 
-    init(_ target: Target, onNoTriesLeft: @escaping () -> Void = {}, onPacket: @escaping ([UInt8]) -> Void) {
+    init(_ target: Target, isOver: @escaping () -> Bool = { false }, onNoTriesLeft: @escaping () -> Void = {}, onPacket: @escaping ([UInt8]) -> Void) {
         self.target = target
         self.onNoTriesLeft = onNoTriesLeft
         self.onPacket = onPacket
+        self.isOver = isOver
         super.init()
     }
 
@@ -63,10 +67,16 @@ final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         peripheral = nil
     }
 
+    /// Connected, but nothing for 3 minutes, as on Android: start over. That costs a login, and three in a row end it.
+    func restartIfSilent() {
+        guard running, let peripheral, peripheral.state == .connected, Date().timeIntervalSince(lastHeard) > 180 else { return }
+        drop(peripheral, "silent", nil)
+    }
+
     private func look() {
-        guard running else { return }
+        guard running, !isOver() else { return }
         // A kept sensor after a restart: iOS still knows it by the name it gave it, so no scan is needed.
-        if peripheral == nil, let id = target.restoreID, let known = UserDefaults.standard.string(forKey: Self.knownKey(id)).flatMap(UUID.init) {
+        if peripheral == nil, let id = target.restoreID, let known = Keychain.read(Self.knownKey(id)).flatMap({ UUID(uuidString: String(decoding: $0, as: UTF8.self)) }) {
             peripheral = central.retrievePeripherals(withIdentifiers: [known]).first
             peripheral?.delegate = self
         }
@@ -117,9 +127,10 @@ final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     }
 
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
-        guard running, p === peripheral else { return central.cancelPeripheralConnection(p) }
+        guard running, p === peripheral, !isOver() else { return central.cancelPeripheralConnection(p) }
+        lastHeard = Date()
         log.add("connected")
-        if let id = target.restoreID { UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.knownKey(id)) }
+        if let id = target.restoreID { Keychain.write(Self.knownKey(id), Data(p.identifier.uuidString.utf8)) }
         central.stopScan()
         assembler.reset()
         p.discoverServices([target.service])
@@ -149,6 +160,7 @@ final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard let write = service.characteristics?.first(where: { $0.uuid == target.write }) else { return drop(p, "no login", error) }
+        guard !isOver() else { return }
         guard let login = target.nextLogin() else {
             log.add("no tries left")
             stop()
@@ -170,6 +182,8 @@ final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard !isOver() else { return }
+        lastHeard = Date()
         guard let value = characteristic.value, let packet = assembler.add([UInt8](value)) else { return }
         onPacket(packet)
     }

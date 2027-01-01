@@ -24,6 +24,7 @@ final class OwnSensor: ObservableObject {
     var endsAt: Date? { handover?.endsAt }
 
     private init() {
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in Task { @MainActor in self?.link?.restartIfSilent() } }
         guard let data = Keychain.read("ownSensor") else { return }
         guard let k = try? JSONDecoder().decode(KeptSensor.self, from: data), let h = k.handover() else { forget(); return }
         (kept, handover) = (k, h)
@@ -35,7 +36,7 @@ final class OwnSensor: ObservableObject {
 
     /// Takes a scanned code. Everything from a sensor before goes first.
     func keep(_ code: String) throws {
-        let new = try KeptSensor(code: code, now: Date())
+        let new = try KeptSensor(code: code, now: Date(), after: defaults.integer(forKey: "loginCount"))
         guard let h = new.handover() else { throw Handover.Refusal.values }
         forget()
         (kept, handover) = (new, h)
@@ -57,12 +58,13 @@ final class OwnSensor: ObservableObject {
         (kept, handover, monitor, raw, state) = (nil, nil, Monitor(), [], .none)
         Keychain.write("ownSensor", nil)
         defaults.removeObject(forKey: "ownMonitor")
-        defaults.removeObject(forKey: SensorLink.knownKey(Self.restoreID))
+        for id in Self.restoreIDs.values { Keychain.write(SensorLink.knownKey(id), nil) }
         try? FileManager.default.removeItem(at: file)
     }
 
-    private static let restoreID = "sukoon-own"
-    private func save() { Keychain.write("ownSensor", kept.flatMap { try? JSONEncoder().encode($0) }) }
+    /// One each, so what iOS kept for a real sensor is never picked up as the practice one.
+    private static let restoreIDs: [Handover.Kind: String] = [.fake: "sukoon-own-practice", .real: "sukoon-own"]
+    @discardableResult private func save() -> Bool { Keychain.write("ownSensor", kept.flatMap { try? JSONEncoder().encode($0) }) }
 
     private func connect() {
         guard let h = handover else { return }
@@ -71,10 +73,11 @@ final class OwnSensor: ObservableObject {
         state = .looking
         let login: () -> (count: Int, payload: [UInt8]?)? = { [weak self] in
             guard let self, let count = self.kept?.nextLogin() else { return nil }
-            self.save() // on disk before it is sent: a number used twice is refused
+            guard self.save() else { return nil } // stored before it is sent, or not sent: a number used twice is refused
+            if h.kind == .fake { self.defaults.set(count, forKey: "loginCount") }
             return (count, h.login(count: count))
         }
-        let target: Target = h.kind == .real ? .real(h, restoreID: Self.restoreID, nextLogin: login) : .fake(restoreID: Self.restoreID, nextLogin: login)
+        let target: Target = h.kind == .real ? .real(h, restoreID: Self.restoreIDs[.real], nextLogin: login) : .fake(restoreID: Self.restoreIDs[.fake], nextLogin: login)
         link = SensorLink(target, onNoTriesLeft: { [weak self] in self?.state = .stuck }) { [weak self] in self?.packet($0) }
         link?.start()
     }
@@ -92,11 +95,11 @@ final class OwnSensor: ObservableObject {
         guard read.age >= 60 else { state = .warming(minutes: 60 - read.age); return }
         state = .reading
         guard monitor.add(age: read.age, points: read.points, lifetimeMinutes: h.lifetimeMinutes, now: now) else { return }
-        monitor.trim(now: now)
-        defaults.set(try? JSONEncoder().encode(monitor), forKey: "ownMonitor")
         let had = Dictionary(raw.suffix(600).map { ($0.at.timeIntervalSince1970.rounded(), $0.mgDl) }, uniquingKeysWith: { $1 })
         let new = monitor.readings.filter { had[$0.at.timeIntervalSince1970.rounded()] != $0.mgDl }
         append(new)
+        monitor.trim(now: now) // after saving: a packet also brings minutes from before the window
+        defaults.set(try? JSONEncoder().encode(monitor), forKey: "ownMonitor")
         raw = ReadingLog.read((raw.suffix(600) + new).map(ReadingLog.line).joined(), since: .distantPast).reduce(into: Array(raw.dropLast(600))) { $0.append($1) }
         AppModel.shared.sensorRead()
     }

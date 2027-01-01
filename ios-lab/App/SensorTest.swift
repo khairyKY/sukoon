@@ -28,8 +28,7 @@ final class SensorTest: ObservableObject {
     private var monitor = Monitor()
     private var timer: Timer?
     private var budget: LoginBudget {
-        get { UserDefaults.standard.data(forKey: "realLogins").flatMap { try? JSONDecoder().decode(LoginBudget.self, from: $0) } ?? LoginBudget() }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "realLogins") }
+        get { (Keychain.read("realLogins") ?? UserDefaults.standard.data(forKey: "realLogins")).flatMap { try? JSONDecoder().decode(LoginBudget.self, from: $0) } ?? LoginBudget() }
     }
 
     func scanned(_ text: String) {
@@ -51,7 +50,7 @@ final class SensorTest: ObservableObject {
     }
 
     /// Only for the practice sensor; KeptSensor refuses a real one.
-    func keep() {
+    @MainActor func keep() {
         guard !connected, !Lab.shared.running, let text = code else { return }
         do {
             try OwnSensor.shared.keep(text)
@@ -62,12 +61,18 @@ final class SensorTest: ObservableObject {
         } catch { refuse((error as? Handover.Refusal)?.rawValue ?? Handover.Refusal.unreadable.rawValue) }
     }
 
+    private init() {
+        NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { [weak self] _ in
+            if let self, self.connected, !self.passed { self.record.unlocked() }
+        }
+    }
+
     private func refuse(_ why: String) {
         refusal = why
         log.add("code refused")
     }
 
-    func connect() {
+    @MainActor func connect() {
         guard !connected, !Lab.shared.running, let h = handover else { return }
         if OwnSensor.shared.source != nil { return refuse("Let go of the practice sensor under You, Sensor first.") }
         do { try h.check(now: Date()) } catch {
@@ -79,7 +84,7 @@ final class SensorTest: ObservableObject {
         connected = true
         log.add("sensor test started", ["kind": h.kind.rawValue])
         let target: Target = wasReal ? .real(h) { [weak self] in self?.realLogin(h) } : .fake(restoreID: nil) { [weak self] in self?.practiceLogin(h) }
-        link = SensorLink(target, onNoTriesLeft: { [weak self] in self?.stop(.noTries) }) { [weak self] in self?.packet($0) }
+        link = SensorLink(target, isOver: { [weak self] in self?.tick(); return self?.connected != true }, onNoTriesLeft: { [weak self] in self?.stop(.noTries) }) { [weak self] in self?.packet($0) }
         link?.start()
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.tick() }
         UIApplication.shared.isIdleTimerDisabled = true
@@ -88,7 +93,7 @@ final class SensorTest: ObservableObject {
     private func realLogin(_ h: Handover) -> (count: Int, payload: [UInt8]?)? {
         var b = budget
         guard let count = b.next(after: h.count) else { return nil }
-        budget = b // on disk before it is sent
+        guard let data = try? JSONEncoder().encode(b), Keychain.write("realLogins", data) else { return nil } // stored before it is sent, or not sent
         triesUsed = b.used
         return (count, h.login(count: count))
     }
@@ -107,8 +112,11 @@ final class SensorTest: ObservableObject {
         let now = Date()
         guard let read = h.open(data, now: now) else { return log.add("packet refused") }
         let locked = !UIApplication.shared.isProtectedDataAvailable
-        record.add(at: now, age: read.age, locked: locked)
-        if monitor.add(age: read.age, points: read.points, lifetimeMinutes: h.lifetimeMinutes, now: now) { newest = monitor.newest }
+        // Only a minute with a glucose value counts.
+        if monitor.add(age: read.age, points: read.points, lifetimeMinutes: h.lifetimeMinutes, now: now) {
+            newest = monitor.newest
+            record.add(at: now, age: read.age, locked: locked)
+        }
         log.add("test packet", ["locked": locked])
         tick()
     }
