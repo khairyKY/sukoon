@@ -13,7 +13,8 @@ enum EstimateWay: String, Identifiable {
 /// Photo or words in, foods out. Nothing is saved here.
 struct EstimateInput: View {
     let way: EstimateWay
-    let onDone: (Estimate) -> Void
+    /// The photo comes along, to be kept only if the meal is saved.
+    let onDone: (Estimate, UIImage?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var ear = Listener()
@@ -34,7 +35,7 @@ struct EstimateInput: View {
             if let problem { Notice(problem, fill: Look.notice, ink: Look.noticeInk) }
             SmallNote(way == .words
                 ? t("Apple turns your voice into words. The words go to Google's Gemini, with your key.", "أبل بتحوّل صوتك لكلام، والكلام بيروح لـ Gemini بتاع جوجل بمفتاحك.", "تحوّل Apple صوتك إلى كلمات، ثم تُرسل الكلمات إلى Gemini من Google بمفتاحك.")
-                : t("The photo goes to Google's Gemini, with your key. Sukoon doesn't keep it.", "الصورة بتروح لـ Gemini بتاع جوجل بمفتاحك. سكون مش بيحتفظ بيها.", "تُرسل الصورة إلى Gemini من Google بمفتاحك. لا يحتفظ بها سكون."))
+                : t("The photo goes to Google's Gemini, with your key. Sukoon keeps it on this iPhone if you save the meal.", "الصورة بتروح لـ Gemini بتاع جوجل بمفتاحك. لو حفظت الأكلة، سكون بيسيبها على الأيفون ده.", "تُرسل الصورة إلى Gemini من Google بمفتاحك. إذا حفظت الوجبة، يُبقيها سكون على هذا الآيفون."))
         }
         .presentationDetents([.large])
         .fullScreenCover(isPresented: $shooting) { CameraShot { image in shooting = false; if let image { read(image) } }.ignoresSafeArea() }
@@ -114,7 +115,7 @@ struct EstimateInput: View {
                 let found = try parse(try await Gemini.reply(turns: [ChatTurn(fromUser: true, text: turn)], system: system, images: images))
                 try Task.checkCancellation()
                 work = nil
-                if found.foods.isEmpty, found.said.isEmpty { problem = S("voice_nothing") } else { onDone(found) }
+                if found.foods.isEmpty, found.said.isEmpty { problem = S("voice_nothing") } else { onDone(found, photo) }
             } catch {
                 guard !Task.isCancelled else { return }
                 work = nil
@@ -402,6 +403,6 @@ struct SayView: View {
     var body: some View {
         if let found {
             if found.foods.isEmpty { Sheet(title: S("voice_title")) { SaidRows(said: found.said) } } else { EntryView(estimate: found) }
-        } else { EstimateInput(way: way) { found = $0 } }
+        } else { EstimateInput(way: way) { estimate, _ in found = estimate } }
     }
 }

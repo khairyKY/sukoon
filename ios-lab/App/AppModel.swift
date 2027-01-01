@@ -333,6 +333,8 @@ final class AppModel: ObservableObject {
     private func change(_ how: (inout Logbook) throws -> Void) -> Bool {
         guard var book = logbook, (try? how(&book)) != nil else { return false }
         logbook = book
+        let gone = Set(entries.map(\.id)).subtracting(book.entries.map(\.id))
+        gone.forEach(MealPhotos.remove) // a meal's photo goes with it
         entries = book.entries
         plan()
         return true

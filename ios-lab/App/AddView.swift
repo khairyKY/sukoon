@@ -200,6 +200,7 @@ struct EntryView: View {
     @State private var doubt: String?
     @State private var said: [VoiceEntry] = []
     @State private var asking: EstimateWay?
+    @State private var photo: UIImage?
     @State private var asked = EstimateWay.words
     @FocusState private var typing: Bool
 
@@ -300,7 +301,8 @@ struct EntryView: View {
             FoodPicker(scanFirst: picking == true, onAdd: { add($0); picking = nil }, onDismiss: { picking = nil }).environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
         }
         .sheet(item: $asking) { way in
-            EstimateInput(way: way) { found in
+            EstimateInput(way: way) { found, shot in
+                photo = shot
                 guess = found.foods; doubt = found.doubt; said = found.said; asked = way; asking = nil
             }
             .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
@@ -565,6 +567,7 @@ struct EntryView: View {
         let new = entries
         let said = new.map { $0.kind == .note ? $0.kind.label : $0.valueText }.joined(separator: " + ")
         guard old == nil ? app.logged(new, said) : app.log(new) else { failed = true; return }
+        if let photo, let eaten = new.first(where: { $0.kind == .carb }) { MealPhotos.save(photo, eaten.id) }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         if !app.source.isMadeUp, let prick = new.first(where: { $0.kind == .fingerstick }), (prick.value ?? 100) < 70, prick.at.timeIntervalSinceNow > -15 * 60 { lowPrick = true } else { dismiss() }
     }

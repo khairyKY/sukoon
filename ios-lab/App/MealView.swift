@@ -67,6 +67,7 @@ struct MealView: View {
         let glucose = readings(request)
         return VStack(alignment: .leading, spacing: 12) {
             whenCard(meal)
+            MealPhotoCard(id: meal.id)
             if meal.summary {
                 Button { markOneMeal() } label: { Pill(S("meal_summary_one")) }.buttonStyle(.plain)
             }
