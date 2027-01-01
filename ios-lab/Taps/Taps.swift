@@ -81,15 +81,14 @@ final class Taps: XCTestCase {
         shrinks("bar-small-report")
     }
     /// Apple shrinks the bar only on pages about two screens long or more, so these are long ones.
-    /// Down: only the tab you're on is left. Up again: all three.
+    /// Down: only the tab you're on is left. Back at the top: all three.
     private func shrinks(_ name: String, line: UInt = #line) {
         app.swipeUp()
         sleep(1)
         picture(name)
         let others = ["Now", "Trends", "You"].filter { tab($0).exists && tab($0).isHittable }
         XCTAssertLessThan(others.count, 3, "the bar didn't shrink: \(app.tabBars.firstMatch.debugDescription)", line: line)
-        app.swipeDown()
-        sleep(1)
+        for _ in 0..<4 where !(tab("Now").exists && tab("Trends").exists) { app.swipeDown(); sleep(1) } // Apple brings it back at the very top
         for name in ["Now", "Trends", "You"] { XCTAssertTrue(tab(name).isHittable, "\(name) didn't come back", line: line) }
     }
 
