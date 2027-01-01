@@ -17,6 +17,8 @@ shot() { # look lang demo screen
   xcrun simctl io "$udid" screenshot "$file" 2> /dev/null
   # A plain sheet of paper: the app hadn't drawn yet. Say so, wait, and fail if it never draws.
   while [[ "$(wc -c < "$file")" -lt 100000 ]]; do
+    # What is it doing? Stuck, or is this machine only slow?
+    uptime; sample Sukoon 1 -file "shots/blank-$1-$2-$3-$4-$waited.txt" > /dev/null 2>&1 || true
     [[ $waited -lt 16 ]] || { echo "FAIL: $* stayed blank"; exit 1; }
     sleep 4; waited=$((waited + 4)); echo "slow: $* still blank at $((waited - 4)) s"
     xcrun simctl io "$udid" screenshot "$file" 2> /dev/null
@@ -37,6 +39,7 @@ rest)
   for screen in now graph logbook you alarms people add estimate guide first signin; do shot light ar-001 calm $screen; done
   shot light ar-001 low now; shot light ar-001 urgent now
   xcrun simctl ui "$udid" appearance dark
+  for try in 1 2 3 4 5; do shot dark en calm you; shot dark en calm now; done # twice it stayed blank here
   for screen in now graph logbook insights you alarms add meal estimate today people goals; do shot dark en calm $screen; done
   shot dark en low now; shot dark ar low now
   xcrun simctl launch --terminate-running-process "$udid" "$id" -demo calm -screen now -lang en -openLab YES > /dev/null; sleep 5
