@@ -72,14 +72,15 @@ final class Taps: XCTestCase {
         picture("now-scrolled")
         tab("You").tap()
         shown("Alarms & sounds")
-        shrinks("bar-small-you")
         app.buttons["Alarms & sounds"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Hear each alarm"].firstMatch.waitForExistence(timeout: 6))
         shrinks("bar-small-page")
         tab("Trends").tap()
+        app.buttons["Report"].firstMatch.tap()
         sleep(1)
-        shrinks("bar-small-trends")
+        shrinks("bar-small-report")
     }
+    /// Apple shrinks the bar only on pages about two screens long or more, so these are long ones.
     /// Down: only the tab you're on is left. Up again: all three.
     private func shrinks(_ name: String, line: UInt = #line) {
         app.swipeUp()

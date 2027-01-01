@@ -71,7 +71,7 @@ struct Undo: Equatable {
     let entries: [UUID]
 }
 
-/// Apple's own glass bar: content runs under it, and it shrinks while you scroll down. Add sits beside it, where Apple puts Search.
+/// Apple's own glass bar: content runs under it, and it shrinks while you scroll down a long page (from about two screens; Apple's rule). Add sits beside it, where Apple puts Search.
 struct Tabs: View {
     @EnvironmentObject private var app: AppModel
     @Namespace private var zoom
