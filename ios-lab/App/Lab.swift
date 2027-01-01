@@ -48,6 +48,12 @@ final class Lab: ObservableObject {
     private init() {
         monitor = (try? JSONDecoder().decode(Monitor.self, from: Data(contentsOf: Self.file))) ?? Monitor()
         newest = monitor.newest
+        alarms.answered = { [weak self] type in
+            guard let self else { return }
+            monitor.snooze(type, now: Date(), settings: settings)
+            save()
+            log.add("silenced", ["alarm": type.rawValue])
+        }
         link = SensorLink(.fake(restoreID: "sukoon-lab", nextLogin: Self.fakeLogin)) { [weak self] in self?.packet($0) }
         log.add("app started", ["running": running, "signatureEnds": signatureEnds()?.formatted(.iso8601) ?? "unknown"])
         // Also when iOS starts the app in the background: this is what hands the connection back.
@@ -109,7 +115,7 @@ final class Lab: ObservableObject {
 
     func silence() {
         alarms.silence()
-        monitor.snoozeActive(now: Date(), settings: settings)
+        monitor.state.activeSince.keys.forEach { monitor.snooze($0, now: Date(), settings: settings) }
         save()
         log.add("silenced")
     }

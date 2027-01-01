@@ -46,9 +46,8 @@ public struct Monitor: Codable, Sendable {
         return result
     }
 
-    public mutating func snoozeActive(now: Date, settings: AlarmSettings) {
-        for type in state.activeSince.keys {
-            state = AlarmEngine.snooze(state, type, minutes: type == .high ? settings.highSnoozeMinutes : settings.lowSnoozeMinutes, now: now)
-        }
+    /// Only the alarm that was answered.
+    public mutating func snooze(_ type: AlarmType, now: Date, settings: AlarmSettings) {
+        state = AlarmEngine.snooze(state, type, minutes: type.snoozeMinutes(settings), now: now)
     }
 }

@@ -36,11 +36,13 @@ final class Alarms {
     private var player: AVAudioPlayer?
     private var playing: AlarmType?
     private var stopTimer: Timer?
+    /// Someone answered this alarm on the bar: snooze it, by its own rule. The sound has stopped already.
+    var answered: (@MainActor (AlarmType) -> Void)?
 
     /// `logs`: only the alarm lab writes down what rang. The app itself keeps no such file.
     init(logs: Bool = true) {
         log = logs ? LabLog.shared : nil
-        if logs { watchAlarmKit() }
+        if logs { watchAlarmKit() } else { watchClosed() }
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             guard let self, let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
             let ended = AVAudioSession.InterruptionType(rawValue: raw) == .ended
@@ -98,8 +100,9 @@ final class Alarms {
 
     /// The app's own sound, while it is open. No notification and no AlarmKit: those are only tested in the lab so far.
     /// False if it couldn't start, so it is tried again instead of counting as heard.
-    func ring(_ type: AlarmType, _ prefs: Prefs) -> Bool {
-        let rang = play(type, file: SoundPack.file(type, prefs))
+    func ring(_ alert: SukoonCore.Alert, who: String?, _ prefs: Prefs) -> Bool {
+        let type = alert.type
+        let rang = play(type, file: SoundPack.file(type, prefs), as: Sounding(type: type, mgDl: alert.mgDl, who: who))
         if playing == type { feel.start(Feel.of(type, prefs)) }
         return rang
     }
@@ -109,6 +112,7 @@ final class Alarms {
     func ringClosed(_ alert: SukoonCore.Alert, who: String?) -> Bool {
         let title = [who, alert.type.alarmTitle].compactMap { $0 }.joined(separator: ": ")
         notify(id: "closed", title: title, body: alert.type == .signalLoss ? "" : "\(alert.mgDl) \(S("home_unit_mgdl"))", at: nil)
+        UserDefaults.standard.set([alert.type.rawValue, String(alert.mgDl), who ?? ""], forKey: "alarm-closed-what")
         if alert.type.loud { book("closed", title: alert.type == .signalLoss ? title : "\(title) \(alert.mgDl)", as: alert.type, at: Date().addingTimeInterval(5)) }
         return true
     }
@@ -117,7 +121,7 @@ final class Alarms {
 
     /// Four seconds of one sound, at the lowest rank: a real alarm takes over at once, and is never cut off by the end of the test.
     func test(_ file: URL? = nil) async {
-        guard playing == nil, play(.high, file: file) else { return }
+        guard playing == nil, play(.high, file: file, as: Sounding(type: .high, kind: .tryout)) else { return }
         let mine = player
         try? await Task.sleep(for: .seconds(4))
         if player === mine { stopSound() }
@@ -126,14 +130,14 @@ final class Alarms {
     func sound(_ alert: SukoonCore.Alert) {
         let title = "TEST: \(alert.type.rawValue), \(alert.mgDl)"
         log?.add("alarm", ["alarm": alert.type.rawValue, "mgdl": alert.mgDl])
-        if Way.sound.on { play(alert.type) }
+        if Way.sound.on { play(alert.type, as: Sounding(type: alert.type, mgDl: alert.mgDl, kind: .lab)) }
         if Way.notification.on { notify(id: "now", title: title, at: nil) }
         // Booked a few seconds ahead: AlarmKit only takes a time that is still to come.
         if Way.alarmKit.on, alert.type.loud { book("now", title: title, as: alert.type, at: Date().addingTimeInterval(5)) }
     }
 
     @discardableResult
-    private func play(_ type: AlarmType, file: URL? = nil) -> Bool {
+    private func play(_ type: AlarmType, file: URL? = nil, as what: Sounding) -> Bool {
         if let playing, playing.soundRank > type.soundRank { log?.add("sound waited", ["alarm": type.rawValue]); return true }
         let session = AVAudioSession.sharedInstance()
         do {
@@ -146,8 +150,9 @@ final class Alarms {
             let started = player.play()
             self.player = player
             playing = type
+            say(what)
             stopTimer?.invalidate()
-            stopTimer = .scheduledTimer(withTimeInterval: type.soundSeconds, repeats: false) { [weak self] _ in self?.stopSound() }
+            stopTimer = .scheduledTimer(withTimeInterval: Self.seconds(type), repeats: false) { [weak self] _ in self?.stopSound() }
             // "play() said yes" isn't sound: look a second later at whether it is really moving.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 guard let self, self.player === player else { return }
@@ -164,13 +169,57 @@ final class Alarms {
         }
     }
 
+    /// An alarm ended by itself: only its own sound goes quiet, never another one's.
+    func silence(ended: Set<AlarmType>) {
+        if playing.map(ended.contains) ?? true { silence() }
+    }
+
     private func stopSound() {
         stopTimer?.invalidate()
         feel.stop()
         player?.stop()
         player = nil
         playing = nil
+        SoundingNow.shared.end(ObjectIdentifier(self))
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// A minute for an urgent low, less for the rest. The tap test needs longer than that to get there.
+    private static func seconds(_ type: AlarmType) -> TimeInterval {
+        #if DEBUG
+        if Demo.on { return 600 }
+        #endif
+        return type.soundSeconds
+    }
+
+    /// From here until it stops, the bar over every screen names it and can stop it.
+    private func say(_ what: Sounding) {
+        var shown = what
+        shown.stop = { [weak self] in
+            guard let self else { return }
+            guard what.kind != .tryout else { return stopSound() }
+            silence()
+            answered?(what.type)
+        }
+        SoundingNow.shared.begin(shown, by: ObjectIdentifier(self))
+    }
+
+    /// The iPhone alarm booked while Sukoon was closed can still be ringing when you open Sukoon: then the bar stops that one too.
+    private func watchClosed() {
+        Task { @MainActor [weak self] in
+            let mine = UUID()
+            for await alarms in AlarmManager.shared.alarmUpdates {
+                let id = UserDefaults.standard.string(forKey: "alarm-closed").flatMap(UUID.init)
+                let what = UserDefaults.standard.stringArray(forKey: "alarm-closed-what") ?? []
+                guard let id, alarms.contains(where: { $0.id == id && $0.state == .alerting }), what.count == 3, let type = AlarmType(rawValue: what[0]) else {
+                    SoundingNow.shared.end(mine)
+                    continue
+                }
+                var ringing = Sounding(type: type, mgDl: Int(what[1]), who: what[2].isEmpty ? nil : what[2])
+                ringing.stop = { self?.silence(); self?.answered?(type); SoundingNow.shared.end(mine) }
+                SoundingNow.shared.begin(ringing, by: mine)
+            }
+        }
     }
 
     func silence() {
@@ -197,7 +246,10 @@ final class Alarms {
     private func cancel(_ slot: String) {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [slot])
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [slot])
-        if let old = UserDefaults.standard.string(forKey: "alarm-" + slot).flatMap(UUID.init) { try? AlarmManager.shared.cancel(id: old) }
+        if let old = UserDefaults.standard.string(forKey: "alarm-" + slot).flatMap(UUID.init) {
+            try? AlarmManager.shared.stop(id: old) // one that is ringing
+            try? AlarmManager.shared.cancel(id: old)
+        }
         UserDefaults.standard.removeObject(forKey: "alarm-" + slot)
     }
 

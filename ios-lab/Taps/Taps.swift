@@ -4,10 +4,11 @@ import XCTest
 final class Taps: XCTestCase {
     private var app: XCUIApplication!
 
-    private func open(_ screen: String = "now", lang: String = "en", demo: String = "calm") {
+    private func open(_ screen: String = "now", lang: String = "en", demo: String = "calm", alarm: String? = nil) {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments = ["-demo", demo, "-screen", screen, "-lang", lang, "-AppleLanguages", "(en)"] // the iPhone itself stays in English
+        if let alarm { app.launchArguments += ["-alarm", alarm] }
         app.launch()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 20))
     }
@@ -95,6 +96,37 @@ final class Taps: XCTestCase {
         picture("bar-ar")
         let now = app.tabBars.buttons["دلوقتي"].firstMatch, you = app.tabBars.buttons["حسابي"].firstMatch
         if now.exists, you.exists { XCTAssertGreaterThan(now.frame.midX, you.frame.midX) } else { XCTFail("names: \(all.map(\.label))") }
+    }
+
+    // MARK: an alarm that sounds can be stopped from wherever you are
+
+    private var stop: XCUIElement { app.buttons["stop-alarm"].firstMatch }
+    private func stops(_ place: String, line: UInt = #line) {
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), "\(place): no way to stop it", line: line)
+        picture("stop-" + place)
+        XCTAssertTrue(stop.isHittable, place, line: line)
+        stop.tap()
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 5), "\(place): it stayed", line: line)
+    }
+
+    func testEveryAlarmCanBeStopped() {
+        for alarm in ["urgentLow", "low", "goingLow", "high", "signalLoss", "fallingFast", "risingFast"] { open(alarm: alarm); stops(alarm) }
+    }
+    func testAnAlarmCanBeStoppedFromEveryPlace() {
+        for place in ["graph", "you", "reminders", "add", "insulindose"] { open(place, alarm: "high"); stops("high-" + place) }
+        open("add", alarm: "urgentLow"); stops("urgentLow-add")
+        open(demo: "follow", alarm: "low"); stops("low-followed")
+        open(lang: "ar", alarm: "high"); stops("high-ar")
+    }
+    /// The bar takes its own touches only.
+    func testTheRestStillWorksWhileAnAlarmSounds() {
+        open(alarm: "high")
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
+        XCTAssertTrue(stop.label.contains("High"), stop.label)
+        tab("You").tap()
+        shown("Alarms & sounds")
+        XCTAssertTrue(stop.exists)
+        stops("after-moving")
     }
 
     func testTrendsParts() {

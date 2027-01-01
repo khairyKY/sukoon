@@ -55,6 +55,7 @@ final class AppModel: ObservableObject {
     var own: Bool { person?.own ?? true }
 
     private init() {
+        alarms.answered = { [weak self] in self?.answer($0) }
         TargetRange.high = prefs.targetHigh
         #if DEBUG
         if Demo.on { startDemo(); return }
@@ -288,10 +289,10 @@ final class AppModel: ObservableObject {
         let before = alarmState
         let result = AlarmEngine.evaluate(Array(recent), now: now, settings: rules, state: alarmState, pausedUntil: own ? prefs.pausedUntil : nil)
         alarmState = result.state
-        if !result.cleared.isEmpty { alarms.silence() }
+        if !result.cleared.isEmpty { alarms.silence(ended: result.cleared) }
         if alarmState.activeSince[.urgentLow] == nil || !feed.isFresh(now: now) { urgentOnScreen = false } // an old number is nothing to act on
         if let worst = result.fire.max(by: { $0.type.soundRank < $1.type.soundRank }) {
-            let rang = open ? alarms.ring(worst.type, prefs) : alarms.ringClosed(worst, who: own ? nil : person?.name)
+            let rang = open ? alarms.ring(worst, who: own ? nil : person?.name, prefs) : alarms.ringClosed(worst, who: own ? nil : person?.name)
             if own { remember(worst, rang: open && rang, handed: !open) }
             if !rang { result.fire.forEach { alarmState.lastAlertAt[$0.type] = before.lastAlertAt[$0.type] } } // no sound: again in 15 seconds
             if worst.type.loud { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
@@ -319,9 +320,16 @@ final class AppModel: ObservableObject {
     }
     var alarmLog: [AlarmLog.Entry] { (defaults.stringArray(forKey: "alarmLog") ?? []).compactMap(AlarmLog.decode) }
 
+    /// The bar's button. That alarm alone is snoozed, by its own rule; none is switched off, and a worse one still sounds at once.
+    private func answer(_ type: AlarmType) {
+        alarmState = AlarmEngine.snooze(alarmState, type, minutes: type.snoozeMinutes(rules), now: Date())
+        if type == .urgentLow { urgentOnScreen = false }
+    }
+    func snoozeMinutes(_ type: AlarmType) -> Int { type.snoozeMinutes(rules) }
+
     func snooze() {
         for type in alarmState.activeSince.keys where [.urgentLow, .low, .goingLow].contains(type) {
-            alarmState = AlarmEngine.snooze(alarmState, type, minutes: prefs.alarms.lowSnoozeMinutes, now: Date()) // the engine keeps urgent low at 5
+            alarmState = AlarmEngine.snooze(alarmState, type, minutes: snoozeMinutes(type), now: Date())
         }
         alarms.silence()
         urgentOnScreen = false
@@ -470,6 +478,10 @@ final class AppModel: ObservableObject {
         if level < 70 { alarmState.activeSince[level < 55 ? .urgentLow : .low] = now }
         urgentOnScreen = Demo.kind == "urgent"
         Demo.open(self)
+        if let type = defaults.string(forKey: "alarm").flatMap(AlarmType.init) { // -alarm high: one that is sounding, for the tap test
+            alarmState.activeSince[type] = now
+            _ = alarms.ring(SukoonCore.Alert(type: type, mgDl: type == .urgentLow ? 52 : type == .low ? 64 : type.soundRank > 0 ? 82 : 212, minutesSinceReading: 0), who: own ? nil : person?.name, prefs)
+        }
     }
     #endif
 }

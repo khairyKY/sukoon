@@ -7,7 +7,7 @@ options:
   deploymentTarget: { iOS: "26.1" }
 settings:
   SWIFT_VERSION: "5.0"
-  MARKETING_VERSION: "0.25.0"
+  MARKETING_VERSION: "0.25.1"
   CURRENT_PROJECT_VERSION: "1"
 targets:
   SukoonCore:

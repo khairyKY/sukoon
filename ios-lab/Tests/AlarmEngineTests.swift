@@ -155,4 +155,39 @@ final class AlarmEngineTests: XCTestCase {
         XCTAssertTrue(add(&m, [(1502, 90), (1502, 91)], age: 1502)) // twice in one packet
         XCTAssertEqual(m.readings.map(\.mgDl), [100, 101, 102, 91])
     }
+
+    // MARK: answering an alarm that sounds
+
+    /// Android's AlarmType.defaultSnooze, for the same settings.
+    func testEveryAlarmHasItsOwnSnooze() {
+        var s = AlarmSettings(); s.lowSnoozeMinutes = 20; s.highSnoozeMinutes = 90
+        XCTAssertEqual(AlarmType.allCases.map { $0.snoozeMinutes(s) }, [5, 20, 30, 90, 30, 30, 30])
+        XCTAssertEqual(AlarmType.allCases.filter(\.once), [.goingLow, .fallingFast, .risingFast])
+    }
+
+    func testAnsweringOneAlarmNeverQuietsAnother() {
+        for type in AlarmType.allCases {
+            let after = AlarmEngine.snooze(AlarmState(), type, minutes: type.snoozeMinutes(settings), now: at(0))
+            XCTAssertEqual(Set(after.snoozedUntil.keys), [type])
+        }
+    }
+
+    func testAWorseAlarmStillSoundsRightAfterAnAnswer() {
+        var state = AlarmEngine.evaluate([r(0, 200)], now: at(0), settings: settings, state: AlarmState(), timeZone: utc).state
+        state = AlarmEngine.snooze(state, .high, minutes: AlarmType.high.snoozeMinutes(settings), now: at(0))
+        let low = AlarmEngine.evaluate([r(0, 200), r(1, 65)], now: at(1), settings: settings, state: state, timeZone: utc)
+        XCTAssertEqual(low.fire.map(\.type), [.low])
+        state = AlarmEngine.snooze(low.state, .low, minutes: AlarmType.low.snoozeMinutes(settings), now: at(1))
+        XCTAssertEqual(AlarmEngine.evaluate([r(1, 65), r(2, 50)], now: at(2), settings: settings, state: state, timeZone: utc).fire.map(\.type), [.urgentLow])
+    }
+
+    func testAnAnsweredAlarmComesBackWhenTheBarSays() {
+        for (type, mgDl) in [(AlarmType.urgentLow, 50), (.low, 65), (.high, 220)] {
+            let minutes = type.snoozeMinutes(settings)
+            var state = AlarmEngine.evaluate([r(0, mgDl)], now: at(0), settings: settings, state: AlarmState(), timeZone: utc).state
+            state = AlarmEngine.snooze(state, type, minutes: minutes, now: at(0))
+            XCTAssertEqual(AlarmEngine.evaluate([r(minutes - 1, mgDl)], now: at(minutes - 1), settings: settings, state: state, timeZone: utc).fire, [])
+            XCTAssertEqual(AlarmEngine.evaluate([r(minutes, mgDl)], now: at(minutes), settings: settings, state: state, timeZone: utc).fire.map(\.type), [type])
+        }
+    }
 }

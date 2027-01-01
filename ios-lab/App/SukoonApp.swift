@@ -10,7 +10,7 @@ struct SukoonApp: App {
     @State private var starting = false
 
     /// Also when iOS starts the app in the background: this hands a kept Bluetooth connection back to the alarm lab.
-    init() { LabDoor.wake() }
+    init() { LabDoor.wake(); SoundingWindow.shared.start() }
 
     var body: some Scene {
         WindowGroup {

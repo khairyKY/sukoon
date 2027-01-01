@@ -279,5 +279,6 @@ struct UrgentView: View {
         }
         .multilineTextAlignment(.center).foregroundStyle(.white).padding(.horizontal, 28).padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.redFill)
+        .onAppear { SoundingNow.shared.urgentScreen = true }.onDisappear { SoundingNow.shared.urgentScreen = false }
     }
 }

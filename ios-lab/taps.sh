@@ -15,12 +15,12 @@ kill -INT "$film"; wait "$film" || true
 xcrun xcresulttool export attachments --path "$RUNNER_TEMP/taps.xcresult" --output-path shots/taps || true
 xcrun simctl install "$udid" "$RUNNER_TEMP/taps/Build/Products/Debug-iphonesimulator/Sukoon.app"
 shot() { # name lang demo screen
-  xcrun simctl launch --terminate-running-process "$udid" "$id" -demo "$3" -screen "$4" -lang "$2" > /dev/null; sleep 4
+  xcrun simctl launch --terminate-running-process "$udid" "$id" -demo "$3" -screen "$4" -lang "$2" ${5:+-alarm "$5"} > /dev/null; sleep 4
   xcrun simctl io "$udid" screenshot "shots/bar-$1.png" 2> /dev/null
 }
-xcrun simctl ui "$udid" appearance dark; shot dark en calm now; shot dark-you ar calm you
+xcrun simctl ui "$udid" appearance dark; shot dark en calm now; shot dark-you ar calm you; shot dark-high en calm now high; shot dark-low-ar ar calm you low
 xcrun simctl ui "$udid" appearance light
-xcrun simctl ui "$udid" content_size accessibility-extra-large; shot large en calm now; shot large-low en low now; shot large-you ar calm you
+xcrun simctl ui "$udid" content_size accessibility-extra-large; shot large en calm now; shot large-low en low now; shot large-you ar calm you; shot large-high en calm now high; shot large-low-ar ar calm add low
 xcrun simctl ui "$udid" content_size large
 xcrun simctl spawn "$udid" defaults write com.apple.Accessibility EnhancedBackgroundContrastEnabled -bool YES
 shot solid en calm now; shot solid-you en calm you

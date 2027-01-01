@@ -7,6 +7,17 @@ public enum AlarmType: String, Codable, CaseIterable, Sendable {
     public var soundSeconds: TimeInterval { self == .urgentLow ? 60 : loud ? 30 : 20 }
     /// A less urgent alarm never cuts off a more urgent one.
     public var soundRank: Int { self == .urgentLow ? 2 : loud ? 1 : 0 }
+    /// Sounds once per episode: after it is answered, only a new episode brings it back.
+    public var once: Bool { AlarmEngine.repeatMinutes(self, AlarmSettings()) == nil }
+    /// What answering it snoozes it for: Android's AlarmType.defaultSnooze.
+    public func snoozeMinutes(_ s: AlarmSettings) -> Int {
+        switch self {
+        case .urgentLow: 5
+        case .low: s.lowSnoozeMinutes
+        case .high: s.highSnoozeMinutes
+        case .goingLow, .signalLoss, .fallingFast, .risingFast: 30
+        }
+    }
 }
 
 public struct Reading: Codable, Equatable, Sendable {
@@ -73,6 +84,7 @@ public struct Alert: Equatable, Sendable {
     public let type: AlarmType
     public let mgDl: Int
     public let minutesSinceReading: Int
+    public init(type: AlarmType, mgDl: Int, minutesSinceReading: Int) { self.type = type; self.mgDl = mgDl; self.minutesSinceReading = minutesSinceReading }
 }
 
 public struct Evaluation: Sendable {
@@ -159,7 +171,7 @@ public enum AlarmEngine {
     }
 
     /// nil = once per episode.
-    private static func repeatMinutes(_ type: AlarmType, _ s: AlarmSettings) -> Int? {
+    static func repeatMinutes(_ type: AlarmType, _ s: AlarmSettings) -> Int? {
         switch type {
         case .urgentLow: return urgentRepeatMinutes
         case .low: return s.lowSnoozeMinutes
