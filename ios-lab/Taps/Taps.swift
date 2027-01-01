@@ -69,7 +69,15 @@ final class Taps: XCTestCase {
         picture("bar")
         app.swipeUp()
         sleep(1)
+        picture("now-scrolled")
+        tab("You").tap()
+        shown("Alarms & sounds")
+        app.swipeUp()
+        sleep(1)
         picture("bar-small")
+        app.swipeDown()
+        XCTAssertTrue(tab("Trends").waitForExistence(timeout: 5))
+        XCTAssertTrue(tab("Trends").isHittable)
     }
 
     func testArabicChosenInSukoonTurnsTheBarRound() {

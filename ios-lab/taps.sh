@@ -9,7 +9,7 @@ print(next((d for d in phones if "Max" in d["name"] or "Plus" in d["name"]), pho
 xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl io "$udid" recordVideo --codec h264 --force shots/taps.mp4 2> /dev/null & film=$!
 result=0
-xcodebuild test -project Sukoon.xcodeproj -scheme Taps -destination "id=$udid" -derivedDataPath "$RUNNER_TEMP/taps" \
+xcodebuild test -project Sukoon.xcodeproj -scheme Taps -destination "id=$udid" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/taps" \
   -resultBundlePath "$RUNNER_TEMP/taps.xcresult" CODE_SIGNING_ALLOWED=NO -quiet || result=$?
 kill -INT "$film"; wait "$film" || true
 xcrun xcresulttool export attachments --path "$RUNNER_TEMP/taps.xcresult" --output-path shots/taps || true

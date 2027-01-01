@@ -33,6 +33,7 @@ struct YouView: View {
             sources
             testing
         }
+        .clearClock()
         .task(id: app.path.isEmpty ? app.me : nil) { await loadName() }
         .sheet(isPresented: $renewal) {
             Sheet(title: S("you_fix")) {

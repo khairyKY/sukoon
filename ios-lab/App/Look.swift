@@ -122,6 +122,10 @@ private struct ZoomFrom: ViewModifier {
         if let zoom { content.matchedTransitionSource(id: place, in: zoom) { $0.clipShape(.rect(cornerRadius: 26)) } } else { content }
     }
 }
+extension View {
+    /// Pages without a bar of their own at the top: what scrolls up goes under paper, never behind the clock.
+    func clearClock() -> some View { overlay(alignment: .top) { Color.clear.frame(height: 0).background(Look.paper, ignoresSafeAreaEdges: .top) } }
+}
 extension View { func zooms(to place: Place) -> some View { modifier(ZoomFrom(place: place)) } }
 
 // MARK: pieces

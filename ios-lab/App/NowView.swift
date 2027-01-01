@@ -36,7 +36,7 @@ struct NowView: View {
                 }
             }
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar).clearClock()
         .refreshable { await app.reload() }
         .onChange(of: app.person?.id) { answered = nil }
         .onChange(of: level?.isLow) { answered = nil }
