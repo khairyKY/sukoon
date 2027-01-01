@@ -6,7 +6,7 @@ struct WidgetsView: View {
     @EnvironmentObject private var app: AppModel
 
     var body: some View {
-        Page(title: t("Home Screen widgets", "ويدجت الشاشة الرئيسية", "أدوات الشاشة الرئيسية"), bar: false) {
+        Page(title: t("Home Screen widgets", "ويدجت الشاشة الرئيسية", "أدوات الشاشة الرئيسية")) {
             Notice(t("A widget isn't an alarm. It can be several minutes behind, so look at its time.",
                      "الويدجت مش منبّه. ممكن يتأخر كام دقيقة، فبص على الوقت اللي عليه.",
                      "الأداة ليست منبّهًا. قد تتأخر عدة دقائق، فانظر إلى وقتها."))

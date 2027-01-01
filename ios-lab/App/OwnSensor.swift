@@ -134,7 +134,7 @@ struct SensorView: View {
     @State private var letGo = false
 
     var body: some View {
-        Page(title: t("Sensor", "السينسور", "المستشعر"), bar: false) {
+        Page(title: t("Sensor", "السينسور", "المستشعر")) {
             Rows(title: t("Connection", "الاتصال")) {
                 Row(t("This iPhone", "الأيفون ده", "هذا الآيفون"), status)
                 if sensor.source == .fakeSensor, sensor.state == .reading, let last = sensor.raw.last { Row(t("Practice reading", "قراية التدريب", "قراءة التدريب"), "\(last.mgDl) · \(ago(last.at, app.now))") }

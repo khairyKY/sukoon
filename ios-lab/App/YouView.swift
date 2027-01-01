@@ -106,8 +106,8 @@ struct YouView: View {
     private var grid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
             ForEach(tiles, id: \.place) { tile in
-                NavigationLink(value: tile.place) { tile }
-                    .buttonStyle(.plain)
+                NavigationLink(value: tile.place) { tile.zooms(to: tile.place) }
+                    .buttonStyle(Pressed())
             }
         }
     }

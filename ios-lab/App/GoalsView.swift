@@ -23,7 +23,7 @@ struct GoalsView: View {
 
     var body: some View {
         let targets = Goals.targets(profile, goal)
-        Page(title: t("Fitness & food", "اللياقة والأكل", "اللياقة والغذاء"), bar: false) {
+        Page(title: t("Fitness & food", "اللياقة والأكل", "اللياقة والغذاء")) {
             if app.source.isMadeUp {
                 Notice(t("Sample data. The sample entries are made up.", "دي بيانات للتجربة. السجل التجريبي مش حقيقي.", "هذه بيانات تجريبية. السجلات التجريبية غير حقيقية."))
             }

@@ -16,7 +16,7 @@ struct BackupView: View {
     @State private var message: String?
 
     var body: some View {
-        Page(title: t("Export & backup", "التصدير والنسخ الاحتياطي", "التصدير والنسخ الاحتياطي"), bar: false) {
+        Page(title: t("Export & backup", "التصدير والنسخ الاحتياطي", "التصدير والنسخ الاحتياطي")) {
             SmallNote(t("The 14-day doctor report (PDF) is in Trends → Report.",
                         "تقرير الدكتور لـ١٤ يوم (PDF) في الاتجاهات ← التقرير.",
                         "تقرير الطبيب لمدة ١٤ يومًا (PDF) في الاتجاهات ← التقرير."))

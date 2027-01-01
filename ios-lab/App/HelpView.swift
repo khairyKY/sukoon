@@ -17,7 +17,7 @@ struct HelpView: View {
     @State private var detail: HelpDetail?
 
     var body: some View {
-        Page(title: title, bar: false) {
+        Page(title: title) {
             setup
             GuideGettingStarted(steps: GuideSetupStep.iPhone, eyebrow: S("start_eyebrow"))
             finishSetup

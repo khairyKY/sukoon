@@ -16,7 +16,7 @@ struct ProfileView: View {
     private var signOutLabel: String { t("Sign out", "سجّل خروج", "تسجيل الخروج") }
 
     var body: some View {
-        Page(title: S("you_profile"), bar: false) {
+        Page(title: S("you_profile")) {
             accountName
             Locked { ProfileDetails() }
             parentLock

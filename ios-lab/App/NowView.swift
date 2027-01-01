@@ -81,9 +81,10 @@ struct NowView: View {
             if let level { Tag(level.pill, fill: level.isLow ? Look.lowCard : level == .high ? Look.notice : Look.range.opacity(0.14), ink: level.color) }
             else if last != nil { Tag(S("home_pill_signal_lost"), fill: Look.sand, ink: Look.sub) }
             HStack(spacing: 8) {
-                Text(verbatim: fresh ? "\(last!.mgDl)" : "–").font(Look.number(120)).kerning(-3).lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText())
+                Text(verbatim: fresh ? "\(last!.mgDl)" : "–").font(Look.number(120)).kerning(-3).lineLimit(1).minimumScaleFactor(0.6)
                 TrendArrow(trend: trend, size: 34)
             }
+            .transaction { $0.animation = nil } // the number and its arrow change at once
             .environment(\.layoutDirection, .leftToRight)
             .foregroundStyle(level == .high || level?.isLow == true ? level!.color : Look.ink)
             Text(caption).font(.subheadline).foregroundStyle(Look.sub).multilineTextAlignment(.center)

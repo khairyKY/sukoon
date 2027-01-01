@@ -420,7 +420,7 @@ struct LogbookView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 20).padding(.bottom, app.undo == nil ? 82 : 138)
+        .padding(.horizontal, 20).padding(.bottom, app.undo == nil ? 12 : 68)
         .task(id: item.id) {
             do { try await Task.sleep(for: .seconds(6)) } catch { return }
             if deleted?.id == item.id { deleted = nil }

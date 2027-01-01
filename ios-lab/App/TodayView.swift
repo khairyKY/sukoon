@@ -126,7 +126,7 @@ struct Pills<Value: Hashable>: View {
     let options: [(Value, String)]
     @Binding var chosen: Value
     var body: some View {
-        Flow { ForEach(options, id: \.0) { value, label in Button { chosen = value } label: { Pill(label, on: value == chosen) }.buttonStyle(.plain) } }
+        Flow { ForEach(options, id: \.0) { value, label in Button { withAnimation(Motion.option) { chosen = value } } label: { Pill(label, on: value == chosen) }.buttonStyle(.plain) } }
     }
 }
 

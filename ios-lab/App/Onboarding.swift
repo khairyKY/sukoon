@@ -171,7 +171,7 @@ struct Onboarding: View {
 
     private func stepPage<Content: View>(_ step: Step, _ title: String, _ body: String, button: String = S("ob_continue"),
                                          action: (() -> Void)? = nil, @ViewBuilder content: () -> Content) -> some View {
-        Page(title: title, bar: false) {
+        Page(title: title) {
             ProgressView(value: Double((steps.firstIndex(of: step) ?? 0) + 1), total: Double(steps.count)).tint(Look.green)
             SmallNote(body)
             content()

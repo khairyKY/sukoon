@@ -35,7 +35,8 @@ struct SukoonApp: App {
     }
 }
 
-enum AppTab: String { case now, trends, you }
+/// `plus` is the add button: never where you are.
+enum AppTab: String { case now, trends, you, plus }
 enum TrendsPart: String, CaseIterable { case graph, logbook, insights, report, ask }
 
 /// Every page under You.
@@ -70,75 +71,103 @@ struct Undo: Equatable {
     let entries: [UUID]
 }
 
+/// Apple's own glass bar: content runs under it, and it shrinks while you scroll down. Add sits beside it, where Apple puts Search.
 struct Tabs: View {
     @EnvironmentObject private var app: AppModel
+    @Namespace private var zoom
+
+    /// The bar is UIKit's: it follows the iPhone's language, not the one chosen in Sukoon, unless told.
+    init() { UITabBar.appearance().semanticContentAttribute = arabic ? .forceRightToLeft : .forceLeftToRight }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            switch app.tab {
-            case .now: NavigationStack { NowView() }
-            case .trends: NavigationStack { TrendsHub() }
-            case .you: NavigationStack(path: $app.path) { YouView().navigationDestination(for: Place.self) { PlaceView(place: $0) } }
-            }
-            if app.tab != .you || app.path.isEmpty { bar }
-            if let undo = app.undo { UndoBar(undo: undo).padding(.bottom, 82).transition(.move(edge: .bottom).combined(with: .opacity)) }
-        }
-        .animation(.snappy, value: app.undo)
-        .tint(Look.green)
-        .sheet(item: $app.sheet) { sheet in
-            Group {
-                switch sheet {
-                case .choose: AddSheet()
-                case .say: SayView()
-                case .today: TodaySheet()
-                case .arrange: ArrangeSheet()
-                case .stats: StatsSheet()
-                case .add(let kind): EntryView(kind)
-                case .change(let entry): EntryView(changing: entry)
-                case .again(let entry): EntryView(again: entry)
-                case .insulinFor(let meal): EntryView(insulinFor: meal)
-                case .meal(let entry): MealView(id: entry.id)
-                case .topUp(let meal, let units): EntryView(insulinFor: meal, units: units)
-                case .mealChanged(let meal, let planned): MealChangedView(meal: meal, planned: planned)
+        TabView(selection: Binding(get: { app.tab }, set: pick)) {
+            Tab(value: AppTab.now) { NavigationStack { NowView() } } label: { name(.now, "ic_nav_now", S("home_nav_now")) }
+            Tab(value: AppTab.trends) { NavigationStack { TrendsHub() } } label: { name(.trends, "ic_nav_trends", S("home_nav_trends")) }
+            Tab(value: AppTab.you) {
+                NavigationStack(path: $app.path) {
+                    YouView().navigationDestination(for: Place.self) { PlaceView(place: $0).navigationTransition(.zoom(sourceID: $0, in: zoom), if: $0.hasCard) }
                 }
+                .environment(\.zoom, zoom)
+            } label: { name(.you, "ic_nav_you", S("home_nav_you")) }
+            if app.own, !app.logbookBroken {
+                Tab(value: AppTab.plus, role: .search) { Look.paper.ignoresSafeArea() } label: { Label(S("logbook_add_entry"), systemImage: "plus") }
             }
-            .environmentObject(app).environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
+        }
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .overlay(alignment: .bottom) {
+            if let undo = app.undo { UndoBar(undo: undo).padding(.bottom, 62).transition(Motion.reduced ? .opacity : .move(edge: .bottom).combined(with: .opacity)) }
+        }
+        .animation(Motion.option, value: app.undo)
+        .contentTransition(.identity)
+        .tint(Look.green)
+        .sheet(isPresented: Binding(get: { app.sheet != nil }, set: { if !$0 { app.sheet = nil } })) {
+            SheetSteps().environmentObject(app).environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
         }
     }
 
-    private var bar: some View {
-        HStack(spacing: 0) {
-            button(.now, "ic_nav_now", "ic_nav_now_on", S("home_nav_now"))
-            button(.trends, "ic_nav_trends", "ic_nav_trends_on", S("home_nav_trends"))
-            button(.you, "ic_nav_you", "ic_nav_you_on", S("home_nav_you"))
-        }
-        .padding(4).frame(width: 290).glassEffect(.regular, in: .capsule)
-        .buttonStyle(.plain).padding(.bottom, 4)
-        .dynamicTypeSize(...DynamicTypeSize.xLarge) // the bar keeps its size, like Apple's own
+    /// Add is a button, not a place: the tab you're on stays.
+    private func pick(_ tab: AppTab) {
+        guard tab == .plus else { app.tab = tab; return }
+        app.sheet = .choose
     }
 
-    private func button(_ me: AppTab, _ icon: String, _ on: String, _ name: String) -> some View {
-        Button { app.tab = me } label: {
-            VStack(spacing: 2) {
-                Image(app.tab == me ? on : icon).resizable().scaledToFit().frame(width: 24, height: 24)
-                Text(name).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(app.tab == me ? Look.green : Look.ink).frame(maxWidth: .infinity).frame(height: 54)
-            .background(app.tab == me ? Look.green.opacity(0.13) : .clear, in: .capsule).contentShape(.capsule)
+    private func name(_ tab: AppTab, _ icon: String, _ words: String) -> some View { Label(words, image: app.tab == tab ? icon + "_on" : icon) }
+}
+private extension View {
+    @ViewBuilder func navigationTransition(_ zoom: some NavigationTransition, if on: Bool) -> some View { if on { navigationTransition(zoom) } else { self } }
+}
+private extension Place {
+    /// Has a card of its own under You; the rest are rows, and slide.
+    var hasCard: Bool {
+        switch self {
+        case .sensor, .alarms, .people, .insulin, .reminders, .meter, .supplies, .clinic, .goals, .apps, .backup, .appearance, .help: true
+        case .guide(let topic): topic.isEmpty
+        default: false
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel(name).accessibilityAddTraits(app.tab == me ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// One sheet whose pages follow each other: Add, then the meal, then its insulin. It never falls and rises in between.
+private struct SheetSteps: View {
+    @EnvironmentObject private var app: AppModel
+    @State private var shown = AppModel.shared.sheet // kept while the sheet slides away
+
+    var body: some View {
+        ZStack { if let shown { page(shown).id(shown).transition(Motion.next) } }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.paper).contentTransition(.identity)
+            .onChange(of: app.sheet) { _, new in if let new { withAnimation(Motion.step) { shown = new } } }
+    }
+
+    @ViewBuilder private func page(_ sheet: AppSheet) -> some View {
+        switch sheet {
+        case .choose: AddSheet()
+        case .say: SayView()
+        case .today: TodaySheet()
+        case .arrange: ArrangeSheet()
+        case .stats: StatsSheet()
+        case .add(let kind): EntryView(kind)
+        case .change(let entry): EntryView(changing: entry)
+        case .again(let entry): EntryView(again: entry)
+        case .insulinFor(let meal): EntryView(insulinFor: meal)
+        case .meal(let entry): MealView(id: entry.id)
+        case .topUp(let meal, let units): EntryView(insulinFor: meal, units: units)
+        case .mealChanged(let meal, let planned): MealChangedView(meal: meal, planned: planned)
+        }
     }
 }
 
 struct UndoBar: View {
     @EnvironmentObject private var app: AppModel
     let undo: Undo
+    @State private var shown = false
     var body: some View {
         HStack(spacing: 14) {
+            Image(systemName: "checkmark.circle.fill").symbolEffect(.bounce, value: shown && !Motion.reduced).accessibilityHidden(true)
             Text(undo.text).font(.subheadline.weight(.semibold)).lineLimit(2)
             Button(S("entry_undo")) { app.takeBack(undo) }.font(.subheadline.bold()).frame(minHeight: 44)
         }
         .foregroundStyle(.white).padding(.horizontal, 20).background(Look.greenFill, in: .capsule).padding(.horizontal, 20)
+        .onAppear { shown = true }
         .task(id: undo.id) { try? await Task.sleep(for: .seconds(6)); if app.undo == undo { app.undo = nil } }
     }
 }

@@ -17,7 +17,7 @@ struct GuideView: View {
             if let document, let selected = document.topic(topic) {
                 article(selected, in: document)
             } else {
-                Page(title: S("help_title"), bar: false) {
+                Page(title: S("help_title")) {
                     if readFailed { readNotice }
                     if let document { hub(document) }
                 }
@@ -98,7 +98,7 @@ struct GuideView: View {
     }
 
     private func article(_ item: GuideTopic, in guide: GuideDocument) -> some View {
-        Page(title: "", bar: false) {
+        Page(title: "") {
             articleHeader(item)
             if readFailed { readNotice }
             ForEach(Array((item.sections ?? []).enumerated()), id: \.offset) { _, section in

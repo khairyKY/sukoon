@@ -94,6 +94,36 @@ enum Look {
     static func figure(_ size: CGFloat) -> Font { .custom("Newsreader16pt-Regular", size: size, relativeTo: .title2) }
 }
 
+// MARK: motion. The list is in the vault: "iPhone app - motion list". A glucose number or a dose never moves.
+
+enum Motion {
+    static var reduced: Bool { UIAccessibility.isReduceMotionEnabled }
+    /// A choice, a switch, something opening in place.
+    static var option: Animation { reduced ? .easeOut(duration: 0.15) : .snappy(duration: 0.28) }
+    /// A step to the next page of the same sheet.
+    static var step: Animation { reduced ? .easeOut(duration: 0.15) : .smooth(duration: 0.35) }
+    static var next: AnyTransition { reduced ? .opacity : .push(from: .trailing) }
+}
+
+/// Gives a little under the finger.
+struct Pressed: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
+            .scaleEffect(configuration.isPressed && !Motion.reduced ? 0.97 : 1).animation(Motion.option, value: configuration.isPressed)
+    }
+}
+
+extension EnvironmentValues { @Entry var zoom: Namespace.ID? }
+/// The card a page grows out of, and the page.
+private struct ZoomFrom: ViewModifier {
+    @Environment(\.zoom) private var zoom
+    let place: Place
+    func body(content: Content) -> some View {
+        if let zoom { content.matchedTransitionSource(id: place, in: zoom) { $0.clipShape(.rect(cornerRadius: 26)) } } else { content }
+    }
+}
+extension View { func zooms(to place: Place) -> some View { modifier(ZoomFrom(place: place)) } }
+
 // MARK: pieces
 
 /// One of Android's line icons.
@@ -108,7 +138,6 @@ struct Icon: View {
 /// A tab or a pushed screen: Android's serif title on paper, under the iPhone's own back button.
 struct Page<Content: View, Trailing: View>: View {
     let title: String
-    var bar = true
     @ViewBuilder let content: Content
     @ViewBuilder let trailing: Trailing
 
@@ -125,7 +154,7 @@ struct Page<Content: View, Trailing: View>: View {
                 }
                 content
             }
-            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, bar ? 110 : 32)
+            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 32)
         }
         .background(Look.paper)
         .foregroundStyle(Look.ink)
@@ -134,7 +163,7 @@ struct Page<Content: View, Trailing: View>: View {
     }
 }
 extension Page where Trailing == EmptyView {
-    init(title: String, bar: Bool = true, @ViewBuilder content: () -> Content) { self.init(title: title, bar: bar, content: content, trailing: { EmptyView() }) }
+    init(title: String, @ViewBuilder content: () -> Content) { self.init(title: title, content: content, trailing: { EmptyView() }) }
 }
 
 /// A sheet: close on one side, the title, and one button on the other.
@@ -173,7 +202,7 @@ struct RoundButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) { Icon(icon, size * 0.48).foregroundStyle(ink).frame(width: size, height: size).background(fill, in: .circle).contentShape(.circle) }
-            .buttonStyle(.plain).accessibilityLabel(label)
+            .buttonStyle(Pressed()).accessibilityLabel(label)
     }
 }
 
@@ -257,7 +286,7 @@ struct Switch: View {
     @Binding var on: Bool
     init(_ title: String, sub: String? = nil, on: Binding<Bool>) { self.title = title; self.sub = sub; _on = on }
     var body: some View {
-        Toggle(isOn: $on) { VStack(alignment: .leading, spacing: 2) { Text(title); if let sub { Text(sub).font(.subheadline).foregroundStyle(Look.sub) } } }
+        Toggle(isOn: $on.animation(Motion.option)) { VStack(alignment: .leading, spacing: 2) { Text(title); if let sub { Text(sub).font(.subheadline).foregroundStyle(Look.sub) } } }
             .tint(Look.plusFill).padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: sub == nil ? 52 : 62)
     }
 }
@@ -403,6 +432,7 @@ struct BigButton: ButtonStyle {
         configuration.label.font(.body.weight(.semibold)).multilineTextAlignment(.center).padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: height).background(fill, in: .capsule).foregroundStyle(ink)
             .opacity(enabled ? configuration.isPressed ? 0.75 : 1 : 0.4)
+            .scaleEffect(configuration.isPressed && !Motion.reduced ? 0.97 : 1).animation(Motion.option, value: configuration.isPressed)
     }
 }
 
@@ -415,7 +445,7 @@ struct Chips<Value: Hashable>: View {
     private var row: some View {
         HStack(spacing: 8) {
             ForEach(options, id: \.0) { value, label in
-                Button { chosen = value } label: {
+                Button { withAnimation(Motion.option) { chosen = value } } label: {
                     Text(label).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize().padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 44)
                         .background(value == chosen ? Look.greenFill : Look.card, in: .capsule).foregroundStyle(value == chosen ? .white : Look.ink)
                 }
@@ -481,6 +511,7 @@ struct GlucoseChart: View {
         }
         .chartYAxis { if axes { AxisMarks(values: [70, 180]) { mark in AxisValueLabel { Text(verbatim: "\(mark.as(Int.self) ?? 0)") } } } }
         .chartXSelection(value: axes ? $touched : .constant(nil))
+        .transaction { $0.animation = nil } // a line on its way to another would show glucose that never was
         .environment(\.layoutDirection, .leftToRight)
         .overlay { if points.isEmpty { Text(t("No readings here", "مفيش قرايات هنا", "لا توجد قراءات هنا")).font(.subheadline).foregroundStyle(Look.sub) } }
         .accessibilityElement(children: .ignore)

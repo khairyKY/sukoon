@@ -413,7 +413,7 @@ private struct InsightChevron: View {
 }
 
 private func revealAnimation(_ reduced: Bool) -> Animation {
-    reduced ? .easeInOut(duration: 0.12) : .snappy
+    Motion.option
 }
 
 private func relatedInsights(_ finding: Finding, _ insights: [Insight]) -> [Insight] {

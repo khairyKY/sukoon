@@ -46,7 +46,7 @@ struct AlarmsView: View {
     private var currentPack: SoundPack { SoundPack(rawValue: app.prefs.soundPack) ?? .astral }
 
     var body: some View {
-        Page(title: S("you_alarms"), bar: false) {
+        Page(title: S("you_alarms")) {
             a23Notice()
             reach
             if app.source.isMadeUp { Notice(S("alarms_off_demo"), fill: Look.lowCard, ink: Look.red) }

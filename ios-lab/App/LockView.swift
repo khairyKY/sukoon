@@ -7,7 +7,7 @@ struct LockView: View {
     @State private var operation: PINOperation?
 
     var body: some View {
-        Page(title: S("lock_title"), bar: false) {
+        Page(title: S("lock_title")) {
             Rows {
                 IconRow(icon: "ic_lock", title: S("lock_title"), sub: S(app.prefs.parentPin == nil ? "lock_off_body" : "lock_on_body")) {}
                 if app.prefs.parentPin == nil {
@@ -51,7 +51,7 @@ struct Locked<Content: View>: View {
         Group {
             if app.locked {
                 if let title {
-                    Page(title: title, bar: false) { prompt }
+                    Page(title: title) { prompt }
                 } else {
                     prompt
                 }

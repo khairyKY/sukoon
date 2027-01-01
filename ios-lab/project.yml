@@ -7,7 +7,7 @@ options:
   deploymentTarget: { iOS: "26.1" }
 settings:
   SWIFT_VERSION: "5.0"
-  MARKETING_VERSION: "0.24.0"
+  MARKETING_VERSION: "0.25.0"
   CURRENT_PROJECT_VERSION: "1"
 targets:
   SukoonCore:
@@ -89,3 +89,13 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [en, ar]
         NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+  # Taps through the app on GitHub's simulator. Never in the app file.
+  Taps:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Taps]
+    dependencies: [{ target: Sukoon }]
+    settings: { PRODUCT_BUNDLE_IDENTIFIER: com.sukoon.taps, GENERATE_INFOPLIST_FILE: true }
+schemes:
+  Sukoon: { build: { targets: { Sukoon: all } } }
+  Taps: { build: { targets: { Sukoon: [test], Taps: [test] } }, test: { targets: [Taps] } }

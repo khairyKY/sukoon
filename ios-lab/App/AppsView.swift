@@ -12,7 +12,7 @@ struct AppsView: View {
     @State private var showingWidgetLink = false
 
     var body: some View {
-        Page(title: t("Apps & data", "الأبلكيشنات والبيانات", "التطبيقات والبيانات"), bar: false) {
+        Page(title: t("Apps & data", "الأبلكيشنات والبيانات", "التطبيقات والبيانات")) {
             health
             gemini
             FeedAccountCard(service: .libre, feeds: feeds)

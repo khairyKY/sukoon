@@ -377,7 +377,7 @@ private struct FoodAmount: View {
     }
 
     var body: some View {
-        Page(title: "", bar: false) {
+        Page(title: "") {
             Rows {
                 FoodLine(food: food, title: food.name, sub: details, pictureSize: 56, headline: true) { EmptyView() }
             }
@@ -502,7 +502,7 @@ private struct FoodOwnForm: View {
     }
 
     var body: some View {
-        Page(title: S("food_own_title"), bar: false) {
+        Page(title: S("food_own_title")) {
             if !GeminiKey.value.isEmpty, UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Rows {
                     Button { shooting = true } label: {
@@ -542,7 +542,7 @@ private struct FoodBarcode: View {
     private enum Camera { case checking, ready, unavailable }
 
     var body: some View {
-        Page(title: S("food_scan"), bar: false) {
+        Page(title: S("food_scan")) {
             switch camera {
             case .checking:
                 ProgressView().tint(Look.green).frame(maxWidth: .infinity)

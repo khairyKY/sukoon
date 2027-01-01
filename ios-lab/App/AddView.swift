@@ -323,7 +323,7 @@ struct EntryView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             VStack(spacing: 10) {
-                if let active, !typing { pad(active) }
+                if let active, !typing { pad(active).transition(Motion.reduced ? .opacity : .move(edge: .bottom).combined(with: .opacity)) }
                 if !guess.isEmpty { accept } else { HStack(spacing: 8) {
                     if old != nil { Button(S("logbook_delete")) { askDelete = true }.font(.body.weight(.semibold)).foregroundStyle(Look.red).padding(.horizontal, 12).frame(minHeight: 54) }
                     Button(saveLabel) { bigDose ? (sure = true) : save() }.buttonStyle(BigButton()).disabled(!valid)
@@ -331,6 +331,7 @@ struct EntryView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
         }
+        .animation(Motion.option, value: [active, plate.count, guess.count, treatment, siteOpen, starting] as [AnyHashable])
         .foregroundStyle(Look.ink).background(Look.paper).tint(Look.green).presentationDetents([.large])
         .sheet(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } })) {
             FoodPicker(scanFirst: picking == true, onAdd: { add($0); picking = nil }, onDismiss: { picking = nil }).environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
@@ -510,7 +511,7 @@ struct EntryView: View {
     }
 
     @ViewBuilder private var details: some View {
-        Button { more.toggle() } label: {
+        Button { withAnimation(Motion.option) { more.toggle() } } label: {
             HStack { Text(S("entry_more")).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading); Spacer(); Image(systemName: more ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold)) }
                 .foregroundStyle(Look.green).padding(.horizontal, 4).frame(minHeight: 44).contentShape(.rect)
         }

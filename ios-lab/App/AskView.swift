@@ -221,7 +221,7 @@ private struct AskChat: View {
             }
             SmallNote(S("ask2_not_advice"))
         }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 66)
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
         .background(Look.paper)
     }
 

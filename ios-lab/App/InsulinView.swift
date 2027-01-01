@@ -23,7 +23,7 @@ struct InsulinView: View {
     }
 
     var body: some View {
-        Page(title: t("Insulin & doses", "الأنسولين والجرعات", "الأنسولين والجرعات"), bar: false) {
+        Page(title: t("Insulin & doses", "الأنسولين والجرعات", "الأنسولين والجرعات")) {
             if app.source.isMadeUp { Notice(t("Sample data", "بيانات للتجربة", "بيانات تجريبية")) }
             timingCard
             Rows {

@@ -1,10 +1,19 @@
 import ActivityKit
 import AlarmKit
+import AppIntents
 import AVFAudio
 import CoreHaptics
 import SukoonCore
 import SwiftUI
 import UserNotifications
+
+/// The alarm's second button.
+struct OpenSukoon: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Open Sukoon"
+    static let openAppWhenRun = true
+    static let isDiscoverable = false
+    func perform() async throws -> some IntentResult { .result() }
+}
 
 /// The three ways this app can make noise, each with its own switch so a test shows which one worked.
 /// Every title says TEST: nobody should take these for a real low.
@@ -64,17 +73,25 @@ final class Alarms {
 
     /// One alarm by itself, far enough ahead to lock the phone or close the app. Throws if it wasn't booked.
     @MainActor
-    func tryAlarmKit(_ tone: Tone, _ setting: String, at date: Date) async throws {
+    func tryAlarmKit(_ tone: Tone, _ setting: String, as type: AlarmType, at date: Date) async throws {
         guard try await AlarmManager.shared.requestAuthorization() == .authorized else { throw CocoaError(.userCancelled) }
         let id = UUID()
-        try await Self.schedule(id, title: "TEST: not a real low", at: date, tone: tone)
+        try await Self.schedule(id, title: "TEST: \(type == .high ? "high" : "low"), not real", as: type, at: date, tone: tone)
         log?.add("alarmKit try booked", ["id": id.uuidString.prefix(4), "tone": tone.rawValue, "with": setting, "mediaVolume": Double(AVAudioSession.sharedInstance().outputVolume)])
     }
 
-    private static func schedule(_ id: UUID, title: String, at date: Date, tone: Tone = .sukoon) async throws {
-        let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: title))
-        let attributes = AlarmAttributes<NoData>(presentation: AlarmPresentation(alert: alert), metadata: nil, tintColor: .red)
-        _ = try await AlarmManager.shared.schedule(id: id, configuration: .alarm(schedule: .fixed(date), attributes: attributes, sound: tone.sound))
+    /// Apple draws the alarm: the black screen, the Stop button and the layout can't be changed. The words, one colour and a second button are ours.
+    private static func schedule(_ id: UUID, title: String, as type: AlarmType, at date: Date, tone: Tone = .sukoon) async throws {
+        // Told apart by shape too, not by colour alone.
+        let (mark, colour): (String, Color) = switch type {
+        case .urgentLow, .low, .goingLow, .fallingFast: ("▼ ", Color(red: 0.92, green: 0.30, blue: 0.27))
+        case .high, .risingFast: ("▲ ", Color(red: 0.95, green: 0.66, blue: 0.23))
+        case .signalLoss: ("", Color(red: 0.56, green: 0.75, blue: 0.66))
+        }
+        let open = AlarmButton(text: LocalizedStringResource(stringLiteral: t("Open Sukoon", "افتح سكون")), textColor: .white, systemImageName: type == .high ? "arrow.up.circle.fill" : "drop.fill")
+        let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: mark + title), secondaryButton: open, secondaryButtonBehavior: .custom)
+        let attributes = AlarmAttributes<NoData>(presentation: AlarmPresentation(alert: alert), metadata: nil, tintColor: colour)
+        _ = try await AlarmManager.shared.schedule(id: id, configuration: .alarm(schedule: .fixed(date), attributes: attributes, secondaryIntent: OpenSukoon(), sound: tone.sound))
     }
 
     // MARK: now
@@ -92,7 +109,7 @@ final class Alarms {
     func ringClosed(_ alert: SukoonCore.Alert, who: String?) -> Bool {
         let title = [who, alert.type.alarmTitle].compactMap { $0 }.joined(separator: ": ")
         notify(id: "closed", title: title, body: alert.type == .signalLoss ? "" : "\(alert.mgDl) \(S("home_unit_mgdl"))", at: nil)
-        if alert.type.loud { book("closed", title: alert.type == .signalLoss ? title : "\(title) \(alert.mgDl)", at: Date().addingTimeInterval(5)) }
+        if alert.type.loud { book("closed", title: alert.type == .signalLoss ? title : "\(title) \(alert.mgDl)", as: alert.type, at: Date().addingTimeInterval(5)) }
         return true
     }
     /// Until every booking has been handed to iOS, so a look isn't over too soon.
@@ -112,7 +129,7 @@ final class Alarms {
         if Way.sound.on { play(alert.type) }
         if Way.notification.on { notify(id: "now", title: title, at: nil) }
         // Booked a few seconds ahead: AlarmKit only takes a time that is still to come.
-        if Way.alarmKit.on, alert.type.loud { book("now", title: title, at: Date().addingTimeInterval(5)) }
+        if Way.alarmKit.on, alert.type.loud { book("now", title: title, as: alert.type, at: Date().addingTimeInterval(5)) }
     }
 
     @discardableResult
@@ -167,7 +184,7 @@ final class Alarms {
     func bookNoReadings(at date: Date) {
         let title = "TEST: no readings"
         if Way.notification.on { notify(id: "silent", title: title, at: date) }
-        if Way.alarmKit.on { book("silent", title: title, at: date) }
+        if Way.alarmKit.on { book("silent", title: title, as: .signalLoss, at: date) }
     }
 
     func cancelAll() {
@@ -198,7 +215,7 @@ final class Alarms {
     /// Bookings run one after another, and the new alarm is in place before the old one goes: never a moment with none.
     private var booking: Task<Void, Never>?
 
-    private func book(_ slot: String, title: String, at date: Date) {
+    private func book(_ slot: String, title: String, as type: AlarmType, at date: Date) {
         let previous = booking
         let background = UIApplication.shared.beginBackgroundTask()
         booking = Task { @MainActor [log] in
@@ -206,7 +223,7 @@ final class Alarms {
             let key = "alarm-" + slot
             let id = UUID()
             do {
-                try await Self.schedule(id, title: title, at: date)
+                try await Self.schedule(id, title: title, as: type, at: date)
                 let old = UserDefaults.standard.string(forKey: key).flatMap(UUID.init)
                 UserDefaults.standard.set(id.uuidString, forKey: key)
                 if let old { try? AlarmManager.shared.cancel(id: old) }

@@ -430,7 +430,7 @@ struct DoseView: View {
     private var child: Bool { (app.prefs.profile.ageYears ?? 99) < 18 }
 
     var body: some View {
-        Page(title: S("dose_switch"), bar: false) {
+        Page(title: S("dose_switch")) {
             Rows {
                 Switch(S("dose_switch"), sub: S(s.enabled ? "dose_warning" : child && app.prefs.parentPin == nil ? "dose_off_child" : "dose_off_body"), on: $app.prefs.dose.enabled)
                     .disabled(child && app.prefs.parentPin == nil && !s.enabled)
@@ -548,7 +548,7 @@ struct LearningView: View {
     private var s: DoseSettings { app.prefs.dose }
 
     var body: some View {
-        Page(title: S("learn_title"), bar: false) {
+        Page(title: S("learn_title")) {
             whole
             if app.prefs.learnFrom != nil {
                 if let report = app.learned {

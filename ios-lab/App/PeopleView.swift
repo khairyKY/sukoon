@@ -72,7 +72,7 @@ struct PeopleView: View {
     private var openInvites: [Cloud.Invite] { invites.filter { $0.expiresAt > app.now } }
 
     var body: some View {
-        Page(title: t("People", "الناس", "الأشخاص"), bar: false) {
+        Page(title: t("People", "الناس", "الأشخاص")) {
             emergency
             Eyebrow(t("Sharing", "المشاركة", "المشاركة"))
             if app.source.isMadeUp {
@@ -520,7 +520,7 @@ private struct FollowedPersonView: View {
     private var last: Reading? { recent.last }
 
     var body: some View {
-        Page(title: person.name, bar: false) {
+        Page(title: person.name) {
             a23Notice()
             if let readProblem { Notice(readProblem, fill: Look.notice, ink: Look.noticeInk) }
             current

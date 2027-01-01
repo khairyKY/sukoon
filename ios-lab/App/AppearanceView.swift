@@ -12,7 +12,7 @@ struct AppearanceView: View {
     @AppStorage("clock") private var clock = ""
 
     var body: some View {
-        Page(title: t("Appearance", "الشكل", "المظهر"), bar: false) {
+        Page(title: t("Appearance", "الشكل", "المظهر")) {
             themeChoices
             colours
             languageRows

@@ -27,7 +27,7 @@ struct ClinicView: View {
 
     var body: some View {
         let schedule = VisitSchedule(date: app.prefs.visit, sample: app.source.isMadeUp, active: phase == .active)
-        Page(title: t("Clinic visit", "زيارة العيادة", "زيارة العيادة"), bar: false) {
+        Page(title: t("Clinic visit", "زيارة العيادة", "زيارة العيادة")) {
             if app.source.isMadeUp { Notice(t("Sample data", "بيانات للتجربة", "بيانات تجريبية")) }
             visitCard
             questionsCard

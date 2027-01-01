@@ -45,7 +45,7 @@ struct RemindersView: View {
     var body: some View {
         let refresh = Refresh(now: app.now, prefs: app.prefs, own: app.own,
                               sample: app.source.isMadeUp, active: phase == .active)
-        Page(title: S("you_reminders"), bar: false) {
+        Page(title: S("you_reminders")) {
             if app.source.isMadeUp {
                 Notice(t("Sample data", "بيانات للتجربة", "بيانات تجريبية"))
             }

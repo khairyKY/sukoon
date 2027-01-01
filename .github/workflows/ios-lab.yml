@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [iphone, pictures-en, pictures-ar, pictures-rest, widgets] # side by side: each builds on its own
+        part: [iphone, pictures-en, pictures-ar, pictures-rest, taps, widgets] # side by side: each builds on its own
     steps:
       - uses: actions/checkout@v4
       - name: Make the Xcode project
@@ -82,6 +82,9 @@ jobs:
           xcodebuild -project Sukoon.xcodeproj -scheme Sukoon -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO -quiet build
           bash shoot.sh "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/Sukoon.app" "${PART#pictures-}"
+      - name: Tap through it
+        if: matrix.part == 'taps'
+        run: bash taps.sh
       - name: Picture every widget
         if: matrix.part == 'widgets'
         working-directory: ios-app/widgets
@@ -97,7 +100,7 @@ jobs:
           path: ios-app/shots
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: always() && startsWith(matrix.part, 'pictures')
+        if: always() && (startsWith(matrix.part, 'pictures') || matrix.part == 'taps')
         with:
           name: sukoon-${{ matrix.part }}
           path: ios-lab/shots

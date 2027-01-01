@@ -26,7 +26,7 @@ struct SignInView: View {
             if presented {
                 Sheet(title: title) { content }
             } else {
-                Page(title: title, bar: false) { content }
+                Page(title: title) { content }
             }
         }
         .tint(Look.green)
@@ -72,7 +72,7 @@ struct SignInView: View {
                 .disabled(busy || !address.contains("@") || password.count < 6 || (creating && displayName.isEmpty))
             Flow {
                 Button(S(creating ? "sharing_have_account" : "sharing_new_account")) {
-                    creating.toggle()
+                    withAnimation(Motion.option) { creating.toggle() }
                     message = nil
                 }
                 .frame(minHeight: 44)

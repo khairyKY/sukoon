@@ -85,12 +85,12 @@ final class Lab: ObservableObject {
         log.add("test stopped")
     }
 
-    func tryAlarm(_ tone: Alarms.Tone, _ setting: Setting) {
+    func tryAlarm(_ tone: Alarms.Tone, _ setting: Setting, as type: AlarmType) {
         Task { @MainActor in
             let at = Date().addingTimeInterval(30)
             tryFailed = nil
             do {
-                try await alarms.tryAlarmKit(tone, setting.rawValue, at: at)
+                try await alarms.tryAlarmKit(tone, setting.rawValue, as: type, at: at)
                 trying = Try(tone: tone, setting: setting, at: at)
             } catch {
                 tryFailed = "Not booked: \(error.localizedDescription)"
@@ -147,6 +147,7 @@ struct LabView: View {
     @AppStorage(Alarms.Way.notification.rawValue) private var notification = true
     @AppStorage(Alarms.Way.alarmKit.rawValue) private var alarmKit = true
     @State private var setting = Lab.Setting.dnd
+    @State private var high = false
 
     var body: some View {
         NavigationStack {
@@ -179,8 +180,9 @@ struct LabView: View {
                         ForEach(Lab.Heard.allCases, id: \.self) { heard in Button(heard.rawValue) { lab.answer(heard) } }
                     } else {
                         Picker("Set the iPhone to", selection: $setting) { ForEach(Lab.Setting.allCases, id: \.self) { Text($0.rawValue) } }
-                        Button("Sukoon's sound, in 30 seconds") { lab.tryAlarm(.sukoon, setting) }
-                        Button("Apple's sound, in 30 seconds") { lab.tryAlarm(.apple, setting) }
+                        Picker("Looks like", selection: $high) { Text("▼ Low").tag(false); Text("▲ High").tag(true) }
+                        Button("Sukoon's sound, in 30 seconds") { lab.tryAlarm(.sukoon, setting, as: high ? .high : .low) }
+                        Button("Apple's sound, in 30 seconds") { lab.tryAlarm(.apple, setting, as: high ? .high : .low) }
                     }
                     if let failed = lab.tryFailed { Text(failed).foregroundStyle(.red) }
                     if Lab.silentInFocus { Text("Silent in a Focus: this iPhone can't be your alarm at night. Keep the A23 on.").bold().foregroundStyle(.red) }

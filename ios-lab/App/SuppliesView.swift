@@ -21,7 +21,7 @@ struct SuppliesView: View {
     private var pickup: Pickup { app.prefs.pickup }
 
     var body: some View {
-        Page(title: t("Supplies", "المستلزمات", "المستلزمات"), bar: false) {
+        Page(title: t("Supplies", "المستلزمات", "المستلزمات")) {
             if app.source.isMadeUp { Notice(t("Sample data", "بيانات للتجربة", "بيانات تجريبية")) }
             if app.logbookBroken {
                 Notice(t("Couldn’t read the logbook.", "السجل ما اتقراش.", "تعذّرت قراءة السجل."))

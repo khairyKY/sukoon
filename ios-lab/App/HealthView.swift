@@ -7,7 +7,7 @@ struct HealthView: View {
     @ObservedObject private var health = Health.shared
 
     var body: some View {
-        Page(title: "Apple Health", bar: false) {
+        Page(title: "Apple Health") {
             if app.source.isMadeUp {
                 Notice(t("Sample data. Apple Health is off.", "دي بيانات للتجربة. Apple Health مقفول.", "هذه بيانات تجريبية. Apple Health متوقف."))
             } else if !health.available {

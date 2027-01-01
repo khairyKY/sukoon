@@ -11,7 +11,7 @@ struct MeterView: View {
     private var searching: Bool { state.phase == .searching }
 
     var body: some View {
-        Page(title: S("meter_title"), bar: false) {
+        Page(title: S("meter_title")) {
             if app.source.isMadeUp {
                 Notice(t("Sample data. Meter sync is off.", "دي بيانات للتجربة. مزامنة الجهاز مقفولة.", "هذه بيانات تجريبية. مزامنة الجهاز متوقفة."))
             } else if app.signedIn != true || app.me == nil {
