@@ -33,7 +33,7 @@ final class HandoverTests: XCTestCase {
         XCTAssertEqual(refusal(code(old: 601)), .tooOld)
         XCTAssertEqual(refusal(code(old: -300)), .tooOld)
         XCTAssertEqual(refusal(code(left: 24 * 60 + 1)), .notLastDay)
-        XCTAssertEqual(refusal(code(left: 39)), .nearlyOver)
+        XCTAssertEqual(refusal(code(left: 60)), .nearlyOver)
         XCTAssertEqual(refusal(code(left: 0)), .age)
         XCTAssertEqual(refusal(code(patch: "E50003000000")), .values)
         XCTAssertEqual(refusal(code(count: -1)), .values)
@@ -95,5 +95,41 @@ final class HandoverTests: XCTestCase {
         XCTAssertFalse(run([0, 1, 2, 4, 5, 6, 8]).passed(now: end))
         XCTAssertFalse(run(Array(0..<10), unlockedFrom: 5).passed(now: end), "unlocked half-way")
         XCTAssertFalse(run([0, 0, 1, 2, 3, 4, 5, 6]).passed(now: end), "the same minute twice counts once")
+    }
+}
+
+/// A sensor this iPhone keeps.
+extension HandoverTests {
+    func testOnlyTheLockLetsARealSensorStay() throws {
+        XCTAssertFalse(RealSensor.mayStay, "opens only after the supervised test and a new yes")
+        let text = code(left: 600)
+        XCTAssertThrowsError(try KeptSensor(code: text, now: now)) { XCTAssertEqual($0 as? Handover.Refusal, .locked) }
+        // And one saved by a version where it was open is left alone by one where it isn't.
+        let open = try KeptSensor(code: text, now: now, realMayStay: true)
+        XCTAssertNil(open.handover())
+        XCTAssertNotNil(open.handover(realMayStay: true))
+    }
+
+    func testLoginNumbersNeverRepeatAndStopAfterThree() throws {
+        var kept = try KeptSensor(code: code(kind: "fake", left: 600), now: now)
+        let first = try XCTUnwrap(kept.nextLogin())
+        kept = try JSONDecoder().decode(KeptSensor.self, from: JSONEncoder().encode(kept)) // the app was closed in between
+        XCTAssertEqual([kept.nextLogin(), kept.nextLogin(), kept.nextLogin()], [first + 1, first + 2, nil])
+        kept.heard()
+        XCTAssertEqual(kept.nextLogin(), first + 3)
+    }
+
+    func testReadingsComeBackFromTheirLines() {
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        let text = ReadingLog.line(Reading(at: t, mgDl: 100)) + ReadingLog.line(Reading(at: t.addingTimeInterval(60), mgDl: 101)) + ReadingLog.line(Reading(at: t, mgDl: 102)) + "1800000120 9\nbroken\n18000001"
+        XCTAssertEqual(ReadingLog.read(text, since: t), [Reading(at: t, mgDl: 102), Reading(at: t.addingTimeInterval(60), mgDl: 101)])
+        XCTAssertTrue(ReadingLog.read(text, since: t.addingTimeInterval(61)).isEmpty)
+    }
+
+    func testTheArrowIsWorkedOutForThisPhonesOwnSensor() {
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        let falling = (0...20).map { Reading(at: t.addingTimeInterval(Double($0 - 20) * 60), mgDl: 125 - Int(Double($0) * 1.5)) }
+        XCTAssertEqual(DoseGate.current(falling, [], now: t)?.trend, .falling)
+        XCTAssertEqual(Calibrator.pairs([LogEntry(at: t, kind: .fingerstick, value: 99)], raw: falling).first?.trend, .falling)
     }
 }

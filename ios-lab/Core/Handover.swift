@@ -11,7 +11,8 @@ public struct Handover: Decodable, Sendable {
         case values = "The sensor's values don't check out. Don't connect."
         case age = "The sensor's age makes no sense. Don't connect."
         case notLastDay = "This sensor isn't in its last day. The test is only for a sensor's last day."
-        case nearlyOver = "This sensor ends in under 40 minutes. Too late for the test."
+        case nearlyOver = "This sensor ends in an hour or less. Too late for the test."
+        case locked = "A real sensor can't stay on this iPhone yet. First the supervised test has to pass."
     }
 
     public static let freshFor: TimeInterval = 10 * 60
@@ -58,6 +59,16 @@ public struct Handover: Decodable, Sendable {
     /// Also asked again right before connecting: time passes between the scan and the tap.
     public func check(now: Date) throws {
         guard (-120...Self.freshFor).contains(now.timeIntervalSince(madeAt)) else { throw Refusal.tooOld }
+        try checkValues()
+        guard age(now) >= 60, age(now) < lifetimeMinutes else { throw Refusal.age }
+        guard kind == .real else { return }
+        let left = lifetimeMinutes - age(now)
+        guard left <= 24 * 60 else { throw Refusal.notLastDay }
+        guard left > 60 else { throw Refusal.nearlyOver }
+    }
+
+    /// The sensor's own values: whole, with its factory calibration in them. Nothing missing is ever filled in.
+    func checkValues() throws {
         guard uid.count == 8, uid[7] == 0xE0, [0x07, 0x7A].contains(uid[6]),
               patchInfo.count >= 6, [0x9D, 0xC5, 0xC6, 0x7F].contains(patchInfo[0]),
               fram.count == 344, Libre2.framCrcValid(fram), calibration.valid,
@@ -65,11 +76,6 @@ public struct Handover: Decodable, Sendable {
         else { throw Refusal.values }
         // The made-up sensor's identity can't be passed off as a real one, or the other way round.
         guard (uid == bytes(hex: FakeSensor.uid)) == (kind == .fake) else { throw Refusal.values }
-        guard age(now) >= 60, age(now) < lifetimeMinutes else { throw Refusal.age }
-        guard kind == .real else { return }
-        let left = lifetimeMinutes - age(now)
-        guard left <= 24 * 60 else { throw Refusal.notLastDay }
-        guard left >= 40 else { throw Refusal.nearlyOver }
     }
 
     public func login(count: Int) -> [UInt8]? { Libre2.loginPayload(uid: uid, patchInfo: patchInfo, count: UInt32(count)) }

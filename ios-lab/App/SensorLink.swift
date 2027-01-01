@@ -18,9 +18,9 @@ struct Target {
     }
 
     /// The one real sensor a hand-over code names, for the supervised test. Never without an exact match.
-    static func real(_ h: Handover, nextLogin: @escaping () -> (count: Int, payload: [UInt8]?)?) -> Target {
+    static func real(_ h: Handover, restoreID: String? = nil, nextLogin: @escaping () -> (count: Int, payload: [UInt8]?)?) -> Target {
         Target(service: CBUUID(string: "FDE3"), write: CBUUID(string: "F001"), notify: CBUUID(string: "F002"),
-               restoreID: nil, isIt: h.isSensor, nextLogin: nextLogin)
+               restoreID: restoreID, isIt: h.isSensor, nextLogin: nextLogin)
     }
 }
 
@@ -41,6 +41,8 @@ final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         self.onPacket = onPacket
         super.init()
     }
+
+    static func knownKey(_ restoreID: String) -> String { "known-" + restoreID }
 
     private func makeCentral() {
         guard central == nil else { return }
@@ -63,6 +65,11 @@ final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     private func look() {
         guard running else { return }
+        // A kept sensor after a restart: iOS still knows it by the name it gave it, so no scan is needed.
+        if peripheral == nil, let id = target.restoreID, let known = UserDefaults.standard.string(forKey: Self.knownKey(id)).flatMap(UUID.init) {
+            peripheral = central.retrievePeripherals(withIdentifiers: [known]).first
+            peripheral?.delegate = self
+        }
         if let peripheral {
             guard peripheral.state != .connected else { return discover(peripheral) }
             central.connect(peripheral) // waits as long as it takes
@@ -112,6 +119,7 @@ final class SensorLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
         guard running, p === peripheral else { return central.cancelPeripheralConnection(p) }
         log.add("connected")
+        if let id = target.restoreID { UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.knownKey(id)) }
         central.stopScan()
         assembler.reset()
         p.discoverServices([target.service])

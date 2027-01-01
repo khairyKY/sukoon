@@ -23,6 +23,7 @@ final class SensorTest: ObservableObject {
     @Published private(set) var triesUsed = 0
 
     private let log = LabLog.shared
+    private var code: String?
     private var link: SensorLink?
     private var monitor = Monitor()
     private var timer: Timer?
@@ -33,6 +34,7 @@ final class SensorTest: ObservableObject {
 
     func scanned(_ text: String) {
         handover = nil
+        code = nil
         refusal = nil
         do {
             let h = try Handover.read(text, now: Date())
@@ -41,10 +43,23 @@ final class SensorTest: ObservableObject {
                 guard budget.used == 0 else { return refuse("The one sensor test has already been used. Another needs a new yes.") }
             }
             handover = h
+            code = text
             log.add("code accepted", ["kind": h.kind.rawValue])
         } catch {
             refuse((error as? Handover.Refusal)?.rawValue ?? Handover.Refusal.unreadable.rawValue)
         }
+    }
+
+    /// Only for the practice sensor; KeptSensor refuses a real one.
+    func keep() {
+        guard !connected, !Lab.shared.running, let text = code else { return }
+        do {
+            try OwnSensor.shared.keep(text)
+            handover = nil
+            code = nil
+            AppModel.shared.use(.fakeSensor)
+            AppModel.shared.open(.sensor)
+        } catch { refuse((error as? Handover.Refusal)?.rawValue ?? Handover.Refusal.unreadable.rawValue) }
     }
 
     private func refuse(_ why: String) {
@@ -54,6 +69,7 @@ final class SensorTest: ObservableObject {
 
     func connect() {
         guard !connected, !Lab.shared.running, let h = handover else { return }
+        if OwnSensor.shared.source != nil { return refuse("Let go of the practice sensor under You, Sensor first.") }
         do { try h.check(now: Date()) } catch {
             handover = nil
             return refuse((error as? Handover.Refusal)?.rawValue ?? "")
@@ -159,6 +175,7 @@ struct SensorTestView: View {
                 LabeledContent("Sensor ends", value: h.endsAt.formatted(date: .abbreviated, time: .shortened))
                 LabeledContent("Hand back by", value: h.handBackAt.formatted(date: .omitted, time: .shortened))
                 Button("Connect") { h.kind == .real ? (asking = true) : test.connect() }
+                if h.kind == .fake { Button("Keep it connected, like a real one") { test.keep() } }
             }
         }
     }

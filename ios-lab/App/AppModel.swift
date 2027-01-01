@@ -59,9 +59,11 @@ final class AppModel: ObservableObject {
         #if DEBUG
         if Demo.on { startDemo(); return }
         #endif
-        let source: Source = defaults.string(forKey: "source") == Source.sample.rawValue ? .sample : .cloud
+        let chosen = defaults.string(forKey: "source").flatMap(Source.init(rawValue:))
+        let source: Source = chosen == .sample ? .sample : .cloud // a kept sensor is picked up below: it starts after this
         feed = source == .sample ? SampleData.day(endingAt: now) : Feed(source: .cloud, readings: [])
         openLogbook()
+        if let chosen, chosen == .fakeSensor || chosen == .sensor { Task { @MainActor in if OwnSensor.shared.source == chosen { use(chosen) } } }
         ticker = .scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in Task { @MainActor in self?.tick() } }
     }
 
@@ -163,10 +165,22 @@ final class AppModel: ObservableObject {
         guard source != self.source else { return }
         defaults.set(source.rawValue, forKey: "source")
         clearReadings()
-        if source == .sample { person = nil } // the sample day is nobody's, not a follower's view
+        if source != .cloud { person = nil } // the sample day is nobody's, not a follower's view
         feed = source == .sample ? SampleData.day(endingAt: Date()) : Feed(source: source, readings: [])
         openLogbook()
+        sensorRead()
         Task { await reload() }
+    }
+
+    /// The sensor on this iPhone has something new, or its calibration changed. Also while closed: Bluetooth woke Sukoon.
+    func sensorRead() {
+        guard source == .sensor || source == .fakeSensor else { return }
+        feed = Feed(source: source, readings: sensorReadings(since: Date().addingTimeInterval(-86_400)))
+        loaded = true
+        let was = looking
+        looking = true
+        tick()
+        looking = was
     }
 
     private func clearReadings() {
@@ -186,6 +200,7 @@ final class AppModel: ObservableObject {
         #if DEBUG
         if Demo.on { return (0..<days).reversed().flatMap { back in Demo.readings(now).map { Reading(at: $0.at.addingTimeInterval(-86_400 * Double(back)), mgDl: $0.mgDl + (back * 7) % 23, trend: $0.trend) } } }
         #endif
+        if source == .sensor || source == .fakeSensor { return sensorReadings(since: Date().addingTimeInterval(-Double(days) * 86_400)) }
         guard days > 1, source == .cloud, let person else { return feed.readings }
         let since = Date().addingTimeInterval(-Double(days) * 86_400)
         if let kept = history[person.id], kept.since <= since.addingTimeInterval(600), kept.asked.timeIntervalSinceNow > -600 { return kept.readings.filter { $0.at >= since } }
@@ -347,6 +362,7 @@ final class AppModel: ObservableObject {
         gone.forEach(MealPhotos.remove) // a meal's photo goes with it
         entries = book.entries
         plan()
+        if prefs.calibrate, source != .cloud { sensorRead() } // a finger-prick may change the calibration
         return true
     }
 

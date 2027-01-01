@@ -33,10 +33,14 @@ public struct Monitor: Codable, Sendable {
         return true
     }
 
-    public mutating func evaluate(now: Date, settings: AlarmSettings) -> Evaluation {
-        // The newest always stays, however old: without it "no readings" would end by itself.
+    /// The newest always stays, however old: without it "no readings" would end by itself.
+    public mutating func trim(now: Date) {
         let last = readings.last
         readings = readings.filter { now.timeIntervalSince($0.at) <= Self.window || $0 == last }
+    }
+
+    public mutating func evaluate(now: Date, settings: AlarmSettings) -> Evaluation {
+        trim(now: now)
         let result = AlarmEngine.evaluate(readings, now: now, settings: settings, state: state)
         state = result.state
         return result

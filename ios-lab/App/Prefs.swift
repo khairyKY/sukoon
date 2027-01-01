@@ -36,6 +36,8 @@ struct Prefs: Codable, Equatable {
     var afterWorkoutCut = 50
     /// Since when every meal and dose is logged on this iPhone. Nothing is learned from before.
     var learnFrom: Date?
+    /// Finger-prick calibration, for a sensor connected to this iPhone.
+    var calibrate = false
 
     // Reminders
     var doseCheckIns = true

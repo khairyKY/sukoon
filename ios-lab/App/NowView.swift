@@ -20,7 +20,8 @@ struct NowView: View {
                 Chips(options: app.people.map { ($0.id, $0.own ? t("Me", "أنا") : $0.name) }, chosen: Binding(get: { app.person?.id ?? UUID() }, set: { id in app.people.first { $0.id == id }.map(app.choose) }))
             }
             if app.own { chips }
-            if sample { Notice(t("Sample data. Not your glucose.", "بيانات تجريبية. دي مش قرايات سكرك.", "بيانات تجريبية. ليست قراءات سكرك."), fill: Look.sampleFill, ink: .white) }
+            if app.source == .fakeSensor { Notice(t("Practice sensor. Not your glucose.", "سينسور تدريب. دي مش قرايات سكرك.", "مستشعر تدريب. ليست قراءات سكرك."), fill: Look.sampleFill, ink: .white) }
+            else if sample { Notice(t("Sample data. Not your glucose.", "بيانات تجريبية. دي مش قرايات سكرك.", "بيانات تجريبية. ليست قراءات سكرك."), fill: Look.sampleFill, ink: .white) }
             else if app.own { a23Notice() }
             if app.offline { Notice(t("Can't reach Sukoon. Check the internet.", "مش قادر أوصل لسكون. اتأكد من النت.", "تعذّر الوصول إلى سكون. تحقّق من الإنترنت."), fill: Look.lowCard, ink: Look.red) }
             hero.padding(.vertical, 6)

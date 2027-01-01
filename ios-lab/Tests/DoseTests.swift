@@ -12,7 +12,7 @@ final class DoseTests: XCTestCase {
         s.enabled = true; s[.lunch] = 12; s.correctionFactor = 50; s.step = 0.5
         return s
     }
-    private func advise(_ carbs: Double?, _ glucose: Int?, _ trend: TrendDirection? = .steady, onBoard: Double = 0, _ s: DoseSettings? = nil) -> DoseAdvice? {
+    private func advise(_ carbs: Double?, _ glucose: Int?, _ trend: TrendDirection? = .steady, onBoard: Double = 0, s: DoseSettings? = nil) -> DoseAdvice? {
         Dose.advise(s ?? settings, slot: .lunch, carbs: carbs, glucose: glucose, trend: trend, onBoard: onBoard, now: now)
     }
 
@@ -26,14 +26,14 @@ final class DoseTests: XCTestCase {
         XCTAssertEqual(advise(nil, 80, .rising)?.suggestion?.units, 0)
         var small = settings
         small.maxDose = 8
-        XCTAssertEqual(advise(200, 300, small)?.suggestion?.units, 8)
-        XCTAssertEqual(advise(200, 300, small)?.suggestion?.capped, true)
+        XCTAssertEqual(advise(200, 300, s: small)?.suggestion?.units, 8)
+        XCTAssertEqual(advise(200, 300, s: small)?.suggestion?.capped, true)
     }
 
     func testLowsComeFirst() {
         XCTAssertEqual(advise(45, 65), .treatLowFirst(glucose: 65))
         XCTAssertEqual(advise(45, 95, .falling), .treatLowFirst(glucose: 95))
-        XCTAssertNil(advise(45, 160, DoseSettings()))
+        XCTAssertNil(advise(45, 160, s: DoseSettings()))
         let low = ago(20)
         XCTAssertEqual(Dose.lowAt([(ago(40), 70), (low, 66), (now, 76)], now: now), low)
         XCTAssertNil(Dose.lowAt([(ago(300), 55), (now, 76)], now: now))

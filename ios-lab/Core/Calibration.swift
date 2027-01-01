@@ -67,7 +67,8 @@ public enum Calibrator {
     public static func pairs(_ entries: [LogEntry], raw: [Reading]) -> [CalibrationPair] {
         entries.compactMap { e in
             guard e.kind == .fingerstick, let value = e.value, value > 0, let r = History.nearest(raw.filter { !$0.isPrick }, to: e.at, within: 5 * 60),
-                  let trend = r.trend.flatMap(TrendDirection.init(code:)) else { return nil } // no arrow: not known to be steady
+                  // A sensor sends no arrow: it's worked out from the readings up to then. Still none: not known to be steady.
+                  let trend = Feed(source: .sensor, readings: raw.filter { $0.at <= r.at && $0.at > r.at.addingTimeInterval(-3600) }).trend(now: r.at).flatMap(TrendDirection.init(code:)) else { return nil }
             return CalibrationPair(at: e.at, raw: r.mgDl, meter: roundToInt(value), trend: trend)
         }
     }

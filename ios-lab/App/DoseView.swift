@@ -7,7 +7,7 @@ import SwiftUI
 extension AppModel {
     private var mineToDose: Bool { own && !logbookBroken }
     var glucoseNow: FingerPricks.Current? {
-        mineToDose && !source.isMadeUp ? FingerPricks.current(feed.readings.last { !$0.isPrick }, pricks: FingerPricks.of(mine), now: now) : nil
+        mineToDose && !source.isMadeUp ? DoseGate.current(feed.readings, mine, now: now) : nil
     }
 
     func doseAnswer(carbs: Double?, meal: LogEntry?) -> DoseAnswer? {
@@ -474,11 +474,12 @@ struct DoseView: View {
             Card {
                 VStack(alignment: .leading, spacing: 10) {
                     let daily = amount(p.dailyUnits ?? 0)
-                    SmallNote(switch p.source {
+                    let from = switch p.source {
                     case .logbook: S("dose_suggest_logbook", DoseFormulas(app.mine.filter { $0.at >= app.prefs.learnFrom ?? .distantFuture })?.completeDays ?? 0, daily)
                     case .weight: S("dose_suggest_weight", amount(app.prefs.profile.weightKg ?? 0), daily)
                     case .common: S("dose_suggest_common")
-                    })
+                    }
+                    SmallNote(from)
                     Text(S("dose_suggest_values", amount(p.ratio), amount(p.factor))).font(.body.weight(.semibold))
                     SmallNote(S("dose_suggest_check"))
                     Flow {

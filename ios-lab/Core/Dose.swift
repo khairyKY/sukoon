@@ -222,7 +222,7 @@ extension DoseGate {
         let settings = settings.sanitized(), slot = InsightEngine.slotFor(hour: localCalendar(timeZone).component(.hour, from: meal?.at ?? now))
         guard settings.enabled, settings.correctionFactor != nil || (carbs ?? 0) > 0 && settings[slot] != nil else { return nil }
         if let hold = hold(settings, own: own, madeUp: madeUp, readings: readings, entries: entries, action: action, confirmed: confirmed, meal: meal, now: now) { return hold }
-        let current = FingerPricks.current(readings.last { !$0.isPrick }, pricks: FingerPricks.of(entries), now: now)
+        let current = current(readings, entries, now: now)
         return Dose.advise(settings, slot: slot, carbs: carbs, glucose: current?.mgDl, trend: current?.trend, onBoard: InsulinOnBoard.total(entries, now: now, action: action), lowAt: lowAt(readings, entries, now: now), now: now, change: change).map(DoseAnswer.advice)
     }
 
@@ -230,7 +230,7 @@ extension DoseGate {
     public static func hold(_ settings: DoseSettings, own: Bool, madeUp: Bool, readings: [Reading], entries: [LogEntry], action: InsulinAction, confirmed: InsulinConfirmed?,
                             meal: LogEntry? = nil, now: Date) -> DoseAnswer? {
         guard own, !madeUp else { return .blocked(.notYours) }
-        let current = FingerPricks.current(readings.last { !$0.isPrick }, pricks: FingerPricks.of(entries), now: now)
+        let current = current(readings, entries, now: now)
         let low = lowAt(readings, entries, now: now)
         // Any fresh number under 70 counts, also a finger-prick while the sensor says more.
         let lowest = ([current?.mgDl] + [FingerPricks.of(entries).last { (0...FingerPricks.fresh).contains(now.timeIntervalSince($0.at)) }?.mgDl]).compactMap { $0 }.min()
@@ -238,6 +238,15 @@ extension DoseGate {
         if let wait = Dose.holdOff(settings, glucose: current?.mgDl, trend: current?.trend, lowAt: low, now: now) { return .advice(wait) }
         if let block = check(own: own, madeUp: madeUp, current: current, readings: readings, entries: entries, action: action, settings: settings, confirmed: confirmed, meal: meal, now: now) { return .blocked(block) }
         return nil
+    }
+
+    /// A fresh reading, else a fresh finger-prick. This iPhone's own sensor sends no arrow, so it's worked out: without it, "dropping under 100" would be missed.
+    public static func current(_ readings: [Reading], _ entries: [LogEntry], now: Date) -> FingerPricks.Current? {
+        guard let c = FingerPricks.current(readings.last { !$0.isPrick }, pricks: FingerPricks.of(entries), now: now), !c.prick, c.trend == nil else {
+            return FingerPricks.current(readings.last { !$0.isPrick }, pricks: FingerPricks.of(entries), now: now)
+        }
+        let trend = Feed(source: .sensor, readings: readings.filter { !$0.isPrick }).trend(now: now).flatMap(TrendDirection.init(code:))
+        return .init(mgDl: c.mgDl, trend: trend, at: c.at, prick: false)
     }
 
     public static func lowAt(_ readings: [Reading], _ entries: [LogEntry], now: Date) -> Date? {

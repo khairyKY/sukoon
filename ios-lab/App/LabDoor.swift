@@ -7,7 +7,7 @@ enum LabDoor {
     static let shortcut = "com.sukoon.app.testing"
 
     /// At launch, also in the background: this is what hands a kept Bluetooth connection back to the alarm test.
-    static func wake() { _ = Lab.shared }
+    static func wake() { _ = Lab.shared; _ = OwnSensor.shared }
 
     static func open(_ item: UIApplicationShortcutItem?, over window: UIWindow?) {
         guard item?.type == shortcut || UserDefaults.standard.bool(forKey: "openLab") else { return } // -openLab YES: the GitHub picture
