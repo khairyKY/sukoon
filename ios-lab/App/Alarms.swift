@@ -37,7 +37,7 @@ final class Alarms {
     private var playing: AlarmType?
     private var stopTimer: Timer?
     /// Someone answered this alarm on the bar: snooze it, by its own rule. The sound has stopped already.
-    var answered: (@MainActor (AlarmType) -> Void)?
+    var answered: (@MainActor (Sounding) -> Void)?
 
     /// `logs`: only the alarm lab writes down what rang. The app itself keeps no such file.
     init(logs: Bool = true) {
@@ -135,6 +135,10 @@ final class Alarms {
         if Way.alarmKit.on, alert.type.loud { book("now", title: title, as: alert.type, at: Date().addingTimeInterval(5)) }
     }
 
+    /// Another alarm, as urgent or more, has the sound now: this one waits for its turn. A sound being tried never holds one up.
+    func busy(for type: AlarmType) -> Bool { !trying && (playing.map { $0.soundRank >= type.soundRank } ?? false) }
+    private var trying = false
+
     @discardableResult
     private func play(_ type: AlarmType, file: URL? = nil, as what: Sounding) -> Bool {
         if let playing, playing.soundRank > type.soundRank { log?.add("sound waited", ["alarm": type.rawValue]); return true }
@@ -150,6 +154,7 @@ final class Alarms {
             self.player?.stop()
             self.player = player
             playing = type
+            trying = what.kind == .tryout
             say(what)
             stopTimer?.invalidate()
             stopTimer = .scheduledTimer(withTimeInterval: Self.seconds(type), repeats: false) { [weak self] _ in self?.stopSound() }
@@ -207,24 +212,24 @@ final class Alarms {
             guard let self else { return }
             guard what.kind != .tryout else { return stopSound() }
             silence(only: [what.type])
-            answered?(what.type)
+            answered?(what)
         }
         SoundingNow.shared.begin(shown, by: ObjectIdentifier(self))
     }
 
     /// The iPhone alarm booked while Sukoon was closed can still be ringing when you open Sukoon: then the bar stops that one too.
+    private static let closedBar = "closed"
     private func watchClosed() {
         Task { @MainActor [weak self] in
-            let mine = UUID()
             for await alarms in AlarmManager.shared.alarmUpdates {
                 let id = UserDefaults.standard.string(forKey: "alarm-closed").flatMap(UUID.init)
                 guard let id, alarms.contains(where: { $0.id == id && $0.state == .alerting }), var ringing = self?.booked("closed") else {
-                    SoundingNow.shared.end(mine)
+                    SoundingNow.shared.end(Self.closedBar)
                     continue
                 }
-                let type = ringing.type
-                ringing.stop = { self?.silence(only: [type]); self?.answered?(type); SoundingNow.shared.end(mine) }
-                SoundingNow.shared.begin(ringing, by: mine)
+                let answer = ringing, type = ringing.type
+                ringing.stop = { self?.silence(only: [type]); self?.answered?(answer) }
+                SoundingNow.shared.begin(ringing, by: Self.closedBar)
             }
         }
     }
@@ -251,6 +256,8 @@ final class Alarms {
     }
 
     private func cancel(_ slot: String) {
+        cancels[slot, default: 0] += 1
+        if slot == "closed" { SoundingNow.shared.end(Self.closedBar) }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [slot])
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [slot])
         if let old = UserDefaults.standard.string(forKey: "alarm-" + slot).flatMap(UUID.init) {
@@ -274,16 +281,22 @@ final class Alarms {
 
     /// Bookings run one after another, and the new alarm is in place before the old one goes: never a moment with none.
     private var booking: Task<Void, Never>?
+    private var cancels: [String: Int] = [:] // stopped while its booking was still on the way to iOS: it must not ring after all
 
     private func book(_ slot: String, title: String, as type: AlarmType, mgDl: Int? = nil, who: String? = nil, at date: Date) {
-        let previous = booking
+        let previous = booking, before = cancels[slot, default: 0]
         let background = UIApplication.shared.beginBackgroundTask()
-        booking = Task { @MainActor [log] in
+        booking = Task { @MainActor [weak self, log] in
             await previous?.value
             let key = "alarm-" + slot
             let id = UUID()
             do {
                 try await Self.schedule(id, title: title, as: type, at: date)
+                guard self?.cancels[slot, default: 0] ?? before == before else {
+                    try? AlarmManager.shared.cancel(id: id)
+                    UIApplication.shared.endBackgroundTask(background)
+                    return
+                }
                 let old = UserDefaults.standard.string(forKey: key).flatMap(UUID.init)
                 UserDefaults.standard.set(id.uuidString, forKey: key)
                 UserDefaults.standard.set([type.rawValue, mgDl.map { String($0) } ?? "", who ?? ""], forKey: key + "-what")

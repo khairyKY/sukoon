@@ -48,8 +48,9 @@ final class Lab: ObservableObject {
     private init() {
         monitor = (try? JSONDecoder().decode(Monitor.self, from: Data(contentsOf: Self.file))) ?? Monitor()
         newest = monitor.newest
-        alarms.answered = { [weak self] type in
+        alarms.answered = { [weak self] what in
             guard let self else { return }
+            let type = what.type
             monitor.snooze(type, now: Date(), settings: settings)
             save()
             log.add("silenced", ["alarm": type.rawValue])

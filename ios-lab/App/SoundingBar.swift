@@ -79,6 +79,7 @@ final class SoundingWindow {
 
 struct SoundingBar: View {
     let what: Sounding
+    @ObservedObject private var app = AppModel.shared
 
     private var low: Bool { what.type.soundRank > 0 }
     private var high: Bool { [.high, .risingFast].contains(what.type) }
@@ -88,7 +89,7 @@ struct SoundingBar: View {
         let name = [what.who, what.type.alarmTitle].compactMap { $0 }.joined(separator: ": ")
         return what.kind == .lab ? "TEST: " + name : name
     }
-    private var minutes: Int { AppModel.shared.snoozeMinutes(what.type) }
+    private var minutes: Int { app.snoozeMinutes(what.type, own: what.who == nil) }
     private var button: String {
         what.kind != .real ? t("Stop", "وقّفه", "إيقاف") : what.type.once ? S("alarm_action_ok") : S("home_btn_snooze_for", choiceLength(minutes))
     }

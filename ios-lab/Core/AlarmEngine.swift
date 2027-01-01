@@ -166,6 +166,7 @@ public enum AlarmEngine {
     /// Urgent low can't be silenced longer than its 5-minute repeat.
     public static func snooze(_ state: AlarmState, _ type: AlarmType, minutes: Int, now: Date) -> AlarmState {
         var s = state
+        if type.once { s.lastAlertAt[type] = now } // answered: this episode is over with, also when the app was just opened and didn't know of it
         s.snoozedUntil[type] = now.addingTimeInterval(Double((type == .urgentLow ? min(minutes, urgentRepeatMinutes) : minutes) * 60))
         return s
     }

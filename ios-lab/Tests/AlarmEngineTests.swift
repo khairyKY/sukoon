@@ -190,4 +190,17 @@ final class AlarmEngineTests: XCTestCase {
             XCTAssertEqual(AlarmEngine.evaluate([r(minutes, mgDl)], now: at(minutes), settings: settings, state: state, timeZone: utc).fire.map(\.type), [type])
         }
     }
+
+    /// Opened by a "going low" alarm, answered before the first reading came in: the same fall doesn't ring again.
+    func testAnAnsweredOneTimeAlarmStaysAnsweredInItsEpisode() {
+        var state = AlarmEngine.snooze(AlarmState(), .goingLow, minutes: 30, now: at(0))
+        for minute in stride(from: 0, through: 40, by: 1) {
+            let v = 110 - (minute % 5)
+            let fall = [r(minute - 10, v + 30), r(minute - 5, v + 15), r(minute, v)]
+            let result = AlarmEngine.evaluate(fall, now: at(minute), settings: settings, state: state, timeZone: utc)
+            XCTAssertNotNil(result.state.activeSince[.goingLow], "\(minute)")
+            XCTAssertFalse(result.fire.contains { $0.type == .goingLow }, "\(minute)")
+            state = result.state
+        }
+    }
 }
