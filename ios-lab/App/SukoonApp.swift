@@ -40,12 +40,12 @@ enum TrendsPart: String, CaseIterable { case graph, logbook, insights, report, a
 
 /// Every page under You.
 enum Place: Hashable {
-    case sensor, alarms, people, insulin, reminders, meter, supplies, clinic, goals, apps, backup, appearance, widgets, help, profile, lock, health, sensorTest, log
+    case sensor, alarms, people, insulin, reminders, meter, supplies, clinic, goals, apps, backup, appearance, widgets, help, profile, lock, health, sensorTest, log, dose, learning
     case guide(String)
 
     static func named(_ name: String) -> Place? {
         if name.hasPrefix("guide") { return .guide(String(name.dropFirst(6))) }
-        let all: [Place] = [.sensor, .alarms, .people, .insulin, .reminders, .meter, .supplies, .clinic, .goals, .apps, .backup, .appearance, .widgets, .help, .profile, .lock, .health, .log]
+        let all: [Place] = [.sensor, .alarms, .people, .insulin, .reminders, .meter, .supplies, .clinic, .goals, .apps, .backup, .appearance, .widgets, .help, .profile, .lock, .health, .log, .dose, .learning]
         return all.first { "\($0)" == name }
     }
 }
@@ -56,6 +56,10 @@ enum AppSheet: Identifiable, Hashable {
     case add(LogEntry.Kind), again(LogEntry), change(LogEntry), meal(LogEntry)
     /// Insulin for a meal already in the logbook.
     case insulinFor(LogEntry)
+    /// Ate more than planned: what would cover the rest, filled in to check.
+    case topUp(LogEntry, Double)
+    /// A meal that no longer fits its insulin.
+    case mealChanged(LogEntry, planned: Double)
     var id: Self { self }
 }
 
@@ -94,6 +98,8 @@ struct Tabs: View {
                 case .again(let entry): EntryView(again: entry)
                 case .insulinFor(let meal): EntryView(insulinFor: meal)
                 case .meal(let entry): MealView(id: entry.id)
+                case .topUp(let meal, let units): EntryView(insulinFor: meal, units: units)
+                case .mealChanged(let meal, let planned): MealChangedView(meal: meal, planned: planned)
                 }
             }
             .environmentObject(app).environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
@@ -148,6 +154,8 @@ struct PlaceView: View {
         case .log: ConnectionLogView()
         case .goals: GoalsView()
         case .insulin: InsulinView()
+        case .dose: Locked(title: S("dose_switch")) { DoseView() }
+        case .learning: Locked(title: S("learn_title")) { LearningView() }
         case .reminders: RemindersView()
         case .supplies: SuppliesView()
         case .clinic: ClinicView()

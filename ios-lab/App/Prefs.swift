@@ -31,6 +31,11 @@ struct Prefs: Codable, Equatable {
     var followedPhones: [String: String] = [:]
     var parentPin: String?
     var insulin = InsulinAction()
+    /// Beta: suggested rapid doses. Off until you switch it on.
+    var dose = DoseSettings()
+    var afterWorkoutCut = 50
+    /// Since when every meal and dose is logged on this iPhone. Nothing is learned from before.
+    var learnFrom: Date?
 
     // Reminders
     var doseCheckIns = true
@@ -48,6 +53,8 @@ struct Prefs: Codable, Equatable {
 
     // Today: what's switched on for a while
     var workoutStart: Date?, workoutUntil: Date?
+    /// After a smaller meal than its insulin: the low alarm at 90 until this.
+    var mealWatchStart: Date?, mealWatchUntil: Date?
     var fasting = FastingSettings()
     var place: Place?
     var sickSince: Date?

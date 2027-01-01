@@ -174,6 +174,8 @@ final class AppModel: ObservableObject {
         onIt = []
         alarmState = AlarmState()
         treatedAt = nil
+        allLogged = nil
+        learned = nil
         urgentOnScreen = false
         alarms.silence()
         Reminders.forgetCheck()
@@ -227,7 +229,8 @@ final class AppModel: ObservableObject {
 
     private var rules: AlarmSettings {
         var s = settings
-        guard let person, !person.own else { return s }
+        // A workout, the night after it or a smaller meal lifts your low line. Worked out anew each time, never saved over yours: it goes back by itself.
+        guard let person, !person.own else { return Modes.alarmSettings(s, modes) }
         func shares(_ alarm: String) -> Bool { person.alarms?.contains(alarm) ?? true }
         s = AlarmSettings()
         s.lowEnabled = shares("LOW")
@@ -238,7 +241,14 @@ final class AppModel: ObservableObject {
         return s
     }
 
-    private func tick() {
+    /// You said all the rapid insulin still working is in this logbook. In memory only: a restart asks again.
+    @Published var allLogged: InsulinConfirmed?
+    @Published var learned: RatioLearner.Report?
+
+    /// Right before something is worked out or used: a screen can be as old as the last time Sukoon was open.
+    func look() { now = Date() }
+
+    func tick() {
         now = Date()
         if source == .sample, now.timeIntervalSince(feed.readings.last?.at ?? .distantPast) >= 60 { feed = SampleData.day(endingAt: now) }
         let open = UIApplication.shared.applicationState == .active
@@ -357,7 +367,18 @@ final class AppModel: ObservableObject {
             fasting.suhoorEnds = minute(day.fajr)
             fasting.iftar = minute(day.maghrib)
         }
-        return Modes.active(now: now, manualWorkoutUntil: prefs.workoutUntil, manualWorkoutStart: prefs.workoutStart, events: mine, fasting: fasting, sickSince: prefs.sickSince)
+        var m = Modes.active(now: now, manualWorkoutUntil: prefs.workoutUntil, manualWorkoutStart: prefs.workoutStart, events: mine, fasting: fasting, sickSince: prefs.sickSince)
+        m.mealWatchUntil = Modes.mealWatch(until: prefs.mealWatchUntil, start: prefs.mealWatchStart, events: mine, now: now)
+        return m
+    }
+
+    /// Where your low alarm is right now, and why it isn't where you set it.
+    var lowNow: (line: Int, why: String?) {
+        let m = modes, line = Modes.alarmSettings(settings, m).low
+        guard line != settings.low || !settings.lowEnabled && (m.workingOut || m.mealWatchUntil != nil || m.nightWatch) else { return (line, nil) }
+        if m.workingOut { return (line, t("\(line) for your workout", "\(line) عشان التمرين", "\(line) أثناء التمرين")) }
+        if let until = m.mealWatchUntil { return (line, t("\(line) until \(time(until)), after your smaller meal", "\(line) لحد \(time(until))، بعد الوجبة الأصغر", "\(line) حتى \(time(until))، بعد الوجبة الأصغر")) }
+        return (line, t("\(line) tonight, after your workout", "\(line) الليلة دي، بعد التمرين", "\(line) هذه الليلة، بعد التمرين"))
     }
 
     var brief: Brief? {
@@ -390,9 +411,9 @@ final class AppModel: ObservableObject {
     func startWorkout(_ minutes: Int) {
         prefs.workoutStart = Date()
         prefs.workoutUntil = Date().addingTimeInterval(Double(minutes * 60))
-        now = Date()
+        tick() // the new line counts from now, not from the next look
     }
-    func endWorkout() { now = Date(); prefs.workoutUntil = now }
+    func endWorkout() { prefs.workoutUntil = Date(); tick() }
 
     #if DEBUG
     /// Pictures on GitHub: every screen with made-up numbers. Not in the app you install.
@@ -409,6 +430,14 @@ final class AppModel: ObservableObject {
         prefs.goal.kind = .bulk
         prefs.insightsAcknowledged = true
         prefs.profile = Profile(weightKg: 80, heightCm: 180, ageYears: 29, sex: .male)
+        if Demo.screen == "workout" { prefs.workoutStart = now.addingTimeInterval(-900); prefs.workoutUntil = now.addingTimeInterval(2700) }
+        if Demo.screen.hasPrefix("dose") || ["mealless", "learning"].contains(Demo.screen) {
+            prefs.dose.enabled = true
+            for slot in MealSlot.allCases { prefs.dose[slot] = 12 }
+            prefs.dose.correctionFactor = 50
+            prefs.learnFrom = now.addingTimeInterval(-30 * 86_400)
+            if Demo.screen != "doseask" { allLogged = InsulinConfirmed(at: now, entries: entries, action: prefs.insulin) }
+        }
         if Demo.screen == "today" { prefs.fasting.on = true; prefs.sickSince = now.addingTimeInterval(-3600) }
         let level = feed.readings.last?.mgDl ?? 0
         if level < 70 { alarmState.activeSince[level < 55 ? .urgentLow : .low] = now }
@@ -452,10 +481,12 @@ enum Demo {
         case "add": .choose
         case "say", "estimate", "photo": .say
         case "meal": .add(.carb)
+        case "dosemeal", "doseask": app.entries.last { $0.kind == .carb }.map(AppSheet.insulinFor)
+        case "mealless": app.entries.last { $0.kind == .carb }.map { AppSheet.mealChanged($0, planned: 64) }
         case "insulindose": .add(.insulin)
         case "prick": .add(.fingerstick)
         case "ketone": .add(.ketone)
-        case "today": .today
+        case "today", "workout": .today
         case "arrange": .arrange
         case "stats": .stats
         case "change": app.entries.first { $0.kind == .insulin }.map(AppSheet.change)
@@ -471,6 +502,14 @@ enum Demo {
         (breakfast.fiber, breakfast.protein, breakfast.fat, breakfast.kcal, breakfast.mealType) = (12, 18, 9, 390, 1)
         var lunch = LogEntry(at: at(3), kind: .carb, value: 64, note: arabic ? "كشري" : "Koshari")
         (lunch.fiber, lunch.protein, lunch.fat, lunch.kcal, lunch.mealType) = (8, 15, 11, 480, 2)
+        if ["dosemeal", "doseask", "dosenow"].contains(screen) { // eaten 20 minutes ago, its insulin not logged
+            lunch.at = at(0.33)
+            return [LogEntry(at: at(4.5), kind: .insulin, value: 4, mealId: breakfast.id), breakfast, lunch]
+        }
+        if screen == "mealless" { // ate 24 g of 64 g, an hour ago
+            lunch.at = at(1); lunch.value = 24
+            return [lunch, LogEntry(at: at(1), kind: .insulin, value: 5.5, mealId: lunch.id)]
+        }
         return [
             LogEntry(at: at(30), kind: .carb, value: 52, note: arabic ? "مكرونة" : "Pasta", site: nil), LogEntry(at: at(30.1), kind: .insulin, value: 5),
             LogEntry(at: at(17), kind: .basal, value: 20, site: "THIGH_LEFT"), LogEntry(at: at(6.8), kind: .insulin, value: 4.5, site: "ABDOMEN_LEFT", mealId: breakfast.id), breakfast,

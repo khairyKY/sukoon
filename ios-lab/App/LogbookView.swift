@@ -11,6 +11,7 @@ struct LogbookView: View {
     @State private var filter: LogEntry.Kind?
     @State private var deleting: LogEntry?
     @State private var deleted: DeletedEntry?
+    @State private var tookInsulin: LogEntry?
     @State private var failed = false
     @State private var archive: [Reading] = []
     @State private var loadedArchive: ArchiveRequest?
@@ -63,6 +64,7 @@ struct LogbookView: View {
             .disabled(app.logbookBroken || !app.own)
         }
         .sheet(isPresented: $pickingDay) { dateSheet }
+        .tookInsulin($tookInsulin) { if !$0 { failed = true } }
         .confirmationDialog(deleteTitle, isPresented: Binding(
             get: { deleting != nil },
             set: { if !$0 { deleting = nil } }
@@ -401,6 +403,7 @@ struct LogbookView: View {
 
     private func remove(_ entry: LogEntry) {
         guard app.mine.contains(where: { $0.id == entry.id }) else { failed = true; return }
+        if app.hadInsulin(entry) != nil { tookInsulin = entry; return }
         guard app.delete(entry) else { failed = true; return }
         deleted = DeletedEntry(entry: entry, account: app.me, source: app.source)
     }

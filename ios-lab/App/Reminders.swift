@@ -250,6 +250,7 @@ enum Reminders {
             mealsAndDoses()
             checks()
             workouts()
+            mealWatch()
             ketones()
             supplies()
             return plans.sorted { $0.at == $1.at ? $0.id < $1.id : $0.at < $1.at }
@@ -324,6 +325,14 @@ enum Reminders {
 
         private func withoutSyringe(_ title: String) -> String {
             title.replacingOccurrences(of: "\u{1F489}", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        /// The watch after a smaller meal: a word at 30 and 60 minutes. Android reads your glucose then; a booked reminder can't.
+        private mutating func mealWatch() {
+            guard let start = prefs.mealWatchStart, let until = Modes.mealWatch(until: prefs.mealWatchUntil, start: start, events: events, now: now) else { return }
+            for minutes in [30, 60] where start.addingTimeInterval(Double(minutes * 60)) < until {
+                book("mealwatch-\(Int(start.timeIntervalSince1970))-\(minutes)", at: start.addingTimeInterval(Double(minutes * 60)), t("After your smaller meal: check your glucose", "بعد الوجبة الأصغر: بُص على السكر", "بعد الوجبة الأصغر: افحص سكرك"), S("meal_watch_check_falling"))
+            }
         }
 
         private mutating func morning() {

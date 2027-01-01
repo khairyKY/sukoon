@@ -26,7 +26,14 @@ struct InsulinView: View {
         Page(title: t("Insulin & doses", "الأنسولين والجرعات", "الأنسولين والجرعات"), bar: false) {
             if app.source.isMadeUp { Notice(t("Sample data", "بيانات للتجربة", "بيانات تجريبية")) }
             timingCard
-            SmallNote(t("Dose suggestions stay on the A23.", "اقتراحات الجرعات بتفضل على الـ A23.", "تبقى اقتراحات الجرعات على A23."))
+            Rows {
+                NavigationLink(value: Place.dose) {
+                    IconRow(icon: "ic_insulin", title: S("dose_switch"), sub: app.prefs.dose.enabled ? S("dose_warning") : t("Off", "مقفول", "متوقف")) {
+                        HStack(spacing: 8) { Tag(S("dose_beta")); Icon("ic_chevron", 16).scaleEffect(x: arabic ? -1 : 1) }
+                    }
+                }
+                .buttonStyle(.plain)
+            }
             remindersLink
             sitesCard
         }

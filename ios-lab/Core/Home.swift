@@ -160,7 +160,6 @@ public enum NowPart: String, Codable, CaseIterable, Sendable {
 /// The saved order and visibility of Now's parts.
 public struct NowLayout: Equatable, Sendable {
     public static let FIXED: [NowPart] = [.chips, .goal, .sensorEnding]
-    // Keep the dose token in saved layouts without adding dose logic.
     public static let MOVABLE: [NowPart] = [.next, .graph, .stats, .dose]
 
     public var order: [NowPart]

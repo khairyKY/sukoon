@@ -87,7 +87,31 @@ public enum Modes {
         return settings
     }
 
-    // Dose changes around workouts and suhoor are outside this port.
+    /// The most the meal after a workout can be cut by, and a cut as stored: whole 5% steps.
+    public static func afterWorkoutCut(_ percent: Int) -> Int { min(max(roundToInt(Double(percent) / 5) * 5, 0), 75) }
+
+    /// How today's modes change a dose suggestion for a meal at `mealAt` (nil: a correction only), or nil when they don't.
+    public static func doseChange(_ m: ActiveModes, now: Date, mealAt: Date?, zone: TimeZone = .current, afterWorkoutCutPercent: Int) -> DoseChange? {
+        let cut = afterWorkoutCut(afterWorkoutCutPercent), after: TimeInterval = 2 * 3600
+        let correction = m.workingOut || (m.lastWorkoutEnd.map { now.timeIntervalSince($0) <= after } ?? false) ? 0.5 : 1
+        if let mealAt, let end = m.lastWorkoutEnd, mealAt >= end, mealAt.timeIntervalSince(end) <= after, cut > 0 {
+            return DoseChange(.afterWorkout, mealFactor: 1 - Double(cut) / 100, correctionFactor: correction)
+        }
+        if let mealAt, m.fasting.on {
+            let c = localCalendar(zone).dateComponents([.hour, .minute, .second], from: mealAt)
+            let t = c.hour! * 3600 + c.minute! * 60 + c.second!, ends = m.fasting.suhoorEnds
+            let start = (ends - 3 * 3600 + 86_400) % 86_400 // the window can start before midnight
+            if start < ends ? (start..<ends).contains(t) : t >= start || t < ends { return DoseChange(.suhoor, mealFactor: 1 - 30.0 / 100) }
+        }
+        return correction < 1 ? DoseChange(.inWorkout, correctionFactor: correction) : nil
+    }
+
+    /// The watch after a smaller meal, on until `until` unless 10 g or more were logged after it started.
+    public static func mealWatch(until: Date?, start: Date?, events: [LogEntry], now: Date) -> Date? {
+        guard let until, until > now else { return nil }
+        guard let start else { return until }
+        return events.contains { $0.kind == .carb && ($0.value ?? 0) >= 10 && $0.at > start } ? nil : until
+    }
 
     public enum BeforeWorkout: Equatable, Sendable { case carbsAndWait, smallCarbs, ketonesFirst }
 

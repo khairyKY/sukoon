@@ -169,7 +169,7 @@ enum AmountField: Hashable {
 }
 
 /// Add or edit, step two: the amount on a big pad. A meal takes its rapid insulin on the same screen.
-/// Nothing here works out or fills in a dose: every unit is typed.
+/// A dose is typed, or taken over from the beta's dose line with its own tap. Nothing fills one in by itself.
 struct EntryView: View {
     @EnvironmentObject private var app: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -191,6 +191,7 @@ struct EntryView: View {
     @State private var failed = false
     @State private var lowPrick = false
     @State private var askDelete = false
+    @State private var tookInsulin: LogEntry?
     @State private var plate: [PlateItem] = []
     /// The food picker: false opens on search, true on the barcode.
     @State private var picking: Bool?
@@ -203,6 +204,16 @@ struct EntryView: View {
     @State private var photo: UIImage?
     @State private var asked = EstimateWay.words
     @FocusState private var typing: Bool
+    /// Insulin you already took, being added: nothing is suggested for it.
+    private var taken = false
+
+    /// A rapid dose that was missing from the logbook.
+    init(takenAt: Date) {
+        self.init(.insulin)
+        taken = true
+        _at = State(initialValue: takenAt)
+        _ago = State(initialValue: nil)
+    }
 
     /// A new entry of one kind.
     init(_ kind: LogEntry.Kind) {
@@ -235,6 +246,12 @@ struct EntryView: View {
     init(insulinFor meal: LogEntry) {
         kind = .insulin; old = nil; self.meal = meal
         _active = State(initialValue: .main(.insulin))
+    }
+    /// A top-up you asked for, filled in to check.
+    init(insulinFor meal: LogEntry, units: Double) {
+        self.init(insulinFor: meal)
+        taken = true
+        _values = State(initialValue: [.main(.insulin): amount(units)])
     }
 
     init(changing entry: LogEntry) {
@@ -280,6 +297,12 @@ struct EntryView: View {
                     if kind == .activity { ActivityPanel(note: $note) }
                     if kind == .carb, old == nil, value(.rapid) != nil || active == .rapid { whenTaken }
                     if let active, !active.quick.isEmpty { quick(active) }
+                    if suggesting {
+                        DoseLine(carbs: kind == .carb ? value(.main(.carb)) : meal?.value, meal: kind == .carb ? entries.first : meal, why: noDose) { units in
+                            values[kind == .carb ? .rapid : .main(.insulin)] = amount(units)
+                            before = 0; active = nil; siteOpen = true
+                        }
+                    }
                     if dosing { WherePanel(kind: .injection, site: $site, open: $siteOpen, suggested: suggestedSite, lastUsed: lastUsed) }
                     if kind == .fingerstick { WherePanel(kind: .finger, site: $site, open: $siteOpen, suggested: suggestedSite, lastUsed: lastUsed) }
                     if kind == .carb, guess.isEmpty { details }
@@ -318,8 +341,9 @@ struct EntryView: View {
             Text(t("Have 15 g of fast carbs now, then check again in 15 minutes.", "خد ١٥ جرام سكريات سريعة دلوقتي، وافحص تاني بعد ١٥ دقيقة.", "تناول ١٥ غرامًا من السكريات السريعة الآن، ثم افحص مجددًا بعد ١٥ دقيقة."))
         }
         .confirmationDialog(t("Delete this from the logbook?", "تمسح ده من السجل؟", "حذف هذا من السجل؟"), isPresented: $askDelete, titleVisibility: .visible) {
-            Button(S("logbook_delete"), role: .destructive) { if let old { if app.delete(old) { dismiss() } else { failed = true } } }
+            Button(S("logbook_delete"), role: .destructive) { if let old { if app.hadInsulin(old) != nil { tookInsulin = old } else if app.delete(old) { dismiss() } else { failed = true } } }
         }
+        .tookInsulin($tookInsulin) { ok in if !ok { failed = true } else if app.sheet.map({ if case .mealChanged = $0 { false } else { true } }) ?? true { dismiss() } }
     }
 
     // MARK: the plate
@@ -528,6 +552,21 @@ struct EntryView: View {
     /// The spot that has rested longest.
     private var suggestedSite: String? { kind == .fingerstick ? FingerSites.next(siteHistory)?.rawValue : InjectionSites.next(siteHistory, type: siteKind)?.rawValue }
 
+    // MARK: the beta's dose line
+
+    private var suggesting: Bool {
+        guard app.prefs.dose.enabled, old == nil, !taken, !app.source.isMadeUp else { return false }
+        return kind == .insulin || kind == .carb && (!guess.isEmpty || value(.main(.carb)) != nil)
+    }
+    /// What this entry itself still has to settle before anything is worked out from it.
+    private var noDose: String? {
+        if !guess.isEmpty { return t("Check the carbs and tap Use first. No dose comes from an estimate you haven't accepted.", "راجع الكارب ودوس استخدم الأول. مفيش جرعة بتتحسب من تقدير إنت لسه ماوافقتش عليه.", "راجع الكربوهيدرات واضغط «استخدم» أولًا. لا تُحسب جرعة من تقدير لم توافق عليه.") }
+        if treatment { return t("These carbs treat a low, so no insulin is suggested for them.", "الكارب ده علاج لهبوط، فمفيش أنسولين مقترح ليه.", "هذه الكربوهيدرات لعلاج هبوط، فلا يُقترح لها أنسولين.") }
+        if said.contains(where: { $0.type == .insulin }) { return t("You said you took rapid insulin. Log it first, so it isn't taken twice.", "إنت قلت إنك خدت أنسولين سريع. سجّله الأول عشان مايتاخدش مرتين.", "ذكرتَ أنك أخذت أنسولينًا سريعًا. سجّله أولًا حتى لا يؤخذ مرتين.") }
+        if kind == .insulin, when.timeIntervalSinceNow < -90 { return t("A dose is only suggested for now. This one is set to an earlier time.", "الجرعة بتتقترح لدلوقتي بس. دي وقتها بدري عن كده.", "تُقترح الجرعة للحظة الحالية فقط. هذه بوقت سابق.") }
+        return nil
+    }
+
     // MARK: saving
 
     private func value(_ field: AmountField) -> Double? { values[field].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil } }
@@ -569,6 +608,11 @@ struct EntryView: View {
         guard old == nil ? app.logged(new, said) : app.log(new) else { failed = true; return }
         if let photo, let eaten = new.first(where: { $0.kind == .carb }) { MealPhotos.save(photo, eaten.id) }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+        // The carbs of a meal that had its insulin changed: does it still fit?
+        if let old, kind == .carb, !treatment, let meal = new.first, let planned = old.value, planned != meal.value, app.mealGap(meal, planned: planned) != nil {
+            app.sheet = .mealChanged(meal, planned: planned)
+            return
+        }
         if !app.source.isMadeUp, let prick = new.first(where: { $0.kind == .fingerstick }), (prick.value ?? 100) < 70, prick.at.timeIntervalSinceNow > -15 * 60 { lowPrick = true } else { dismiss() }
     }
 }

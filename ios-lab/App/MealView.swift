@@ -13,6 +13,7 @@ struct MealView: View {
     @State private var name = ""
     @State private var naming = false
     @State private var deleting = false
+    @State private var tookInsulin: LogEntry?
     @State private var failure: String?
     @State private var timeFailure: String?
     @State private var saved = 0
@@ -57,6 +58,10 @@ struct MealView: View {
         } message: { entry in
             if let source = entry.source { Text(S("meal_detail_foods_stay", sourceName(source))) }
             else { Text(mealTitle(entry)) }
+        }
+        .tookInsulin($tookInsulin) { ok in
+            if !ok { failure = t("Couldn't delete the meal.", "معرفناش نمسح الوجبة.", "تعذّر حذف الوجبة.") }
+            else if case .meal? = app.sheet { app.sheet = nil }
         }
         .task(id: request) { await loadArchive(request) }
         .sensoryFeedback(.success, trigger: saved)
@@ -386,6 +391,7 @@ struct MealView: View {
 
     private func remove(_ entry: LogEntry) {
         guard let meal, meal.id == entry.id else { failure = missingMeal; return }
+        if app.hadInsulin(meal) != nil { tookInsulin = meal; return }
         guard app.delete(meal) else {
             failure = t("Couldn't delete the meal.", "معرفناش نمسح الوجبة.", "تعذّر حذف الوجبة.")
             return

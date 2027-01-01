@@ -18,7 +18,10 @@ struct StatusChip: Identifiable {
         let iob = InsulinOnBoard.total(app.mine, now: now, action: p.insulin)
         if iob >= 0.05 { list.append(StatusChip(text: S("home_iob", String(format: "%.1f", iob)), always: true)) }
         if let until = app.pausedUntil { list.append(StatusChip(text: S("chip_paused", time(until)), attention: true, action: today)) }
-        if let until = m.workoutUntil { list.append(StatusChip(text: S("chip_workout", time(until)), action: today)) }
+        // The raised low line always shows, whatever Arrange Now hides.
+        if m.workingOut { list.append(StatusChip(text: "\(m.workoutUntil.map { S("chip_workout", time($0)) } ?? S("today_workout")) · \(t("low alarm \(app.lowNow.line)", "تنبيه الهبوط \(app.lowNow.line)", "منبّه الانخفاض \(app.lowNow.line)"))", always: true, action: today)) }
+        if let until = m.mealWatchUntil { list.append(StatusChip(text: S("chip_meal_watch", time(until)), attention: true, action: today)) }
+        if !m.workingOut, m.nightWatch { list.append(StatusChip(text: S("chip_late_low", app.lowNow.line), always: true, action: today)) }
         if m.fastingNow { list.append(StatusChip(text: S("chip_fasting", time(minute: m.fasting.iftar)), action: today)) }
         if m.sick {
             let due = max(app.mine.last { $0.kind == .ketone }?.at ?? .distantPast, m.sickSince!) <= now.addingTimeInterval(-Modes.KETONES_EVERY)
@@ -50,8 +53,7 @@ struct TodaySheet: View {
             } below: {
                 if app.pausedUntil == nil { lengths([30, 60, 120, 240]) { app.pause($0) } }
             }
-            // Android also raises the low alarm during and after a workout. Here it stays where you set it, and says so.
-            part(S("today_workout"), m.workoutUntil.map { t("Until \(time($0)). The low alarm stays at \(app.prefs.alarms.low).", "لحد \(time($0)). تنبيه الهبوط زي ما هو على \(app.prefs.alarms.low).", "حتى \(time($0)). يبقى منبّه الهبوط على \(app.prefs.alarms.low).") }) {
+            part(S("today_workout"), m.workoutUntil.map { S("today_workout_until", time($0), app.lowNow.line) } ?? t("Low alarm at \(Modes.WORKOUT_LOW) until it ends", "تنبيه الهبوط على \(Modes.WORKOUT_LOW) لحد ما يخلص", "منبّه الانخفاض عند \(Modes.WORKOUT_LOW) حتى ينتهي")) {
                 if m.workoutUntil != nil { action(S("today_end"), app.endWorkout) }
             } below: {
                 if m.workoutUntil == nil {
@@ -139,9 +141,8 @@ struct ArrangeSheet: View {
             List {
                 Section { ForEach([NowPart.chips, .goal], id: \.self, content: row) } header: { Text(S("now_layout_top")) }
                 Section {
-                    ForEach(layout.order.filter { $0 != .dose }, id: \.self, content: row).onMove { from, to in
+                    ForEach(layout.order, id: \.self, content: row).onMove { from, to in
                         var next = layout
-                        next.order.removeAll { $0 == .dose }
                         next.order.move(fromOffsets: from, toOffset: to)
                         app.prefs.nowLayout = next.encode()
                     }

@@ -161,12 +161,14 @@ struct AlarmsView: View {
         }
     }
 
+    private func raised(_ why: String) -> String { t("Now at \(why). Then back to \(settings.low).", "دلوقتي على \(why). وبعدين يرجع \(settings.low).", "الآن عند \(why). ثم يعود إلى \(settings.low).") }
+
     private func summary(_ type: AlarmType) -> String {
         let sound = soundTitle(type)
         let s = settings
         switch type {
         case .urgentLow: return S("alarms_sum_urgent", AlarmSettings.urgentLow, sound)
-        case .low: return S("alarms_sum_low", s.low, sound, snoozeTitle(s.lowSnoozeMinutes))
+        case .low: return S("alarms_sum_low", app.lowNow.line, sound, snoozeTitle(s.lowSnoozeMinutes)) + (app.lowNow.why.map { "\n" + raised($0) } ?? "")
         case .goingLow: return S("alarms_sum_going_low", sound)
         case .high: return S("alarms_sum_high", s.high, sound, snoozeTitle(s.highSnoozeMinutes))
         case .signalLoss: return S("alarms_sum_signal", s.signalLossMinutes, sound)
@@ -198,6 +200,7 @@ struct AlarmsView: View {
         case .urgentLow:
             SmallNote(S("alarms_urgent_body", AlarmSettings.urgentLow))
         case .low:
+            if let why = app.lowNow.why { Notice(raised(why), fill: Look.notice, ink: Look.noticeInk) }
             numberChoices(S("alarms_line_low"), \.low, 60...110, [60, 65, 70, 75, 80, 90, 100]) { S("alarms_below", $0) }
                 .disabled(!enabled)
             numberChoices(S("alarms_low_repeat"), \.lowSnoozeMinutes, 5...60, [10, 15, 30], titleFor: minuteTitle)

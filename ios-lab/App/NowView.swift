@@ -108,7 +108,8 @@ struct NowView: View {
             case .next: if let brief = app.brief { NextCard(brief: brief) }
             case .graph: graph
             case .stats: stats
-            default: EmptyView() // dose cards stay on the A23
+            case .dose: DoseNow()
+            default: EmptyView()
             }
         }
     }
